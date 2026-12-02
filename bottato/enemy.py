@@ -15,6 +15,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bottato.log_helper import LogHelper
+from bottato.map.map import Map
 from bottato.mixins import GeometryMixin, timed, timed_async
 from bottato.squad.enemy_squad import EnemySquad
 from bottato.unit_reference_helper import UnitReferenceHelper
@@ -27,8 +28,9 @@ class Enemy(GeometryMixin):
     enemy_squad_counter = 0
     frames_of_movement_history = 5
 
-    def __init__(self, bot: BotAI):
+    def __init__(self, bot: BotAI, map: Map):
         self.bot: BotAI = bot
+        self.map = map
         # probably need to refresh this
         self.enemies_in_view: Units = Units([], bot)
         self.enemies_out_of_view: Units = Units([], bot)
@@ -42,6 +44,7 @@ class Enemy(GeometryMixin):
         self.predicted_positions: Dict[int, Point2] = {}
         self.predicted_frame_vector: Dict[int, Point2] = {}
         self.squads_by_unit_tag: Dict[int, EnemySquad] = {}
+        self.squads: List[EnemySquad] = []
         self.all_seen: Dict[UnitTypeId, set[int]] = {}
         self.attack_range_squared_cache: Dict[UnitTypeId, Dict[float, Dict[UnitTypeId, float]]] = {}
         self.unit_distance_squared_cache: Dict[int, Dict[int, float]] = {}
@@ -66,8 +69,11 @@ class Enemy(GeometryMixin):
         self.update_out_of_view()
         self.set_last_seen_for_visible(new_visible_enemies)
         self.add_new_out_of_view()
+        GeometryMixin.predicted_positions = self.predicted_positions
 
         self.enemies_in_view = new_visible_enemies
+
+        self.update_enemy_squads()
 
     @timed
     def update_out_of_view(self):
@@ -157,6 +163,44 @@ class Enemy(GeometryMixin):
                             half_vertex_length=enemy_unit.radius,
                             color=(255, 0, 0)
                         )
+
+    def update_enemy_squads(self):
+        self.squads_by_unit_tag.clear()
+        self.squads.clear()
+        recent_enemies: Units = self.get_recent_enemies()
+        recent_enemies = recent_enemies.filter(lambda u: u.type_id not in UnitTypes.NON_THREATS and not u.is_structure)
+        self.map.influence_maps.update_enemy_threat_map(recent_enemies)
+        enemies_by_density: Dict[int, List[Unit]] = {}
+        for enemy in recent_enemies:
+            enemy_density: int = self.map.influence_maps.get_enemy_density(enemy.position)
+            if enemy_density not in enemies_by_density:
+                enemies_by_density[enemy_density] = []
+            enemies_by_density[enemy_density].append(enemy)
+
+        all_densities: List[int] = list(enemies_by_density.keys())
+        all_densities.sort(reverse=True)
+        unprocessed_enemies = {enemy.tag: enemy for enemy in recent_enemies}
+        squad_number = 0
+        for density in all_densities:
+            enemies = enemies_by_density[density]
+            for enemy in enemies:
+                if enemy.tag not in unprocessed_enemies:
+                    continue
+                del unprocessed_enemies[enemy.tag]
+                enemy_squad: EnemySquad = EnemySquad(squad_number, bot=self.bot)
+                self.squads.append(enemy_squad)
+                enemy_squad.recruit(enemy)
+                self.squads_by_unit_tag[enemy.tag] = enemy_squad
+                recent_enemies.remove(enemy)
+                nearby_enemies = self.units_closer_than(enemy, recent_enemies, 10, self.bot)
+                for nearby_enemy in nearby_enemies:
+                    if nearby_enemy.tag not in unprocessed_enemies:
+                        continue
+                    del unprocessed_enemies[nearby_enemy.tag]
+                    recent_enemies.remove(nearby_enemy)
+                    enemy_squad.recruit(nearby_enemy)
+                    self.squads_by_unit_tag[nearby_enemy.tag] = enemy_squad
+                nearby_enemies.append(enemy)
 
     def is_visible(self, position: Point2, radius: float) -> bool:
         positions_to_check = [
@@ -313,7 +357,7 @@ class Enemy(GeometryMixin):
 
         for enemy_unit in targets:
             attack_range_squared = self.get_attack_range_with_buffer_squared(unit, enemy_unit, attack_range_buffer)
-            distance_squared = self.safe_distance_squared(unit, enemy_unit)
+            distance_squared = self.distance_squared(unit, enemy_unit)
 
             if distance_squared <= attack_range_squared:
                 in_range.append(enemy_unit)
@@ -321,21 +365,11 @@ class Enemy(GeometryMixin):
                     break
 
         return in_range
-    
-    def safe_distance_squared(self, unit1: Unit | Point2, unit2: Unit | Point2) -> float:
-        # can be used with out of view enemies
-        if isinstance(unit1, Unit):
-            if isinstance(unit2, Unit) and unit1.age == 0 and unit2.age == 0:
-                return unit1.distance_to_squared(unit2)
-            unit1 = self.predicted_positions[unit1.tag] if unit1.tag in self.predicted_positions else unit1.position
-        if isinstance(unit2, Unit):
-            unit2 = self.predicted_positions[unit2.tag] if unit2.tag in self.predicted_positions else unit2.position
-        return cy_distance_to_squared(unit1, unit2)
-    
+
     def get_closest_distance_squared(self, unit: Unit | Point2, others: Units | List[Unit]) -> float:
         closest_distance_sq = float('inf')
         for other in others:
-            distance_sq = self.safe_distance_squared(unit, other)
+            distance_sq = self.distance_squared(unit, other)
             if distance_sq < closest_distance_sq:
                 closest_distance_sq = distance_sq
         return closest_distance_sq
@@ -356,7 +390,7 @@ class Enemy(GeometryMixin):
             for enemy_unit in attackers:
                 buffer = 1 if enemy_unit.is_structure else attack_range_buffer
                 attack_range_squared = self.get_attack_range_with_buffer_squared(enemy_unit, unit, buffer)
-                distance_squared = self.safe_distance_squared(unit, enemy_unit)
+                distance_squared = self.distance_squared(unit, enemy_unit)
 
                 if distance_squared <= attack_range_squared:
                     in_range.append(enemy_unit)
@@ -382,7 +416,7 @@ class Enemy(GeometryMixin):
                 self.get_attack_range_with_buffer_squared(enemy_unit, friendly_unit, attack_range_buffer),
                 self.get_attack_range_with_buffer_squared(friendly_unit, enemy_unit, attack_range_buffer)
             )
-            distance_squared = self.safe_distance_squared(friendly_unit, enemy_unit)
+            distance_squared = self.distance_squared(friendly_unit, enemy_unit)
 
             if distance_squared <= attack_range_squared:
                 in_range.append(enemy_unit)
@@ -423,7 +457,7 @@ class Enemy(GeometryMixin):
             range_limit = range_limits[enemy_unit.type_id]
             if range_limit == 0.0:
                 continue
-            if self.safe_distance_squared(friendly_unit, enemy_unit) < range_limit:
+            if self.distance_squared(friendly_unit, enemy_unit) < range_limit:
                 threats.append(enemy_unit)
         return threats
 
@@ -515,7 +549,7 @@ class Enemy(GeometryMixin):
             if seconds_ahead > 0:
                 enemy_distance = cy_distance_to_squared(friendly_unit.position, self.get_predicted_position(enemy, seconds_ahead))
             else:
-                enemy_distance = self.safe_distance_squared(friendly_unit, enemy)
+                enemy_distance = self.distance_squared(friendly_unit, enemy)
             if (enemy_distance < nearest_distance):
                 nearest_enemy = enemy
                 nearest_distance = enemy_distance
@@ -547,7 +581,7 @@ class Enemy(GeometryMixin):
         if friendly_unit.type_id != UnitTypeId.RAVEN:
             candidates = candidates.filter(lambda enemy: UnitTypes.can_attack_target(friendly_unit, enemy))
         for enemy in candidates:
-            enemy_distance: float = self.safe_distance_squared(friendly_unit, enemy)
+            enemy_distance: float = self.distance_squared(friendly_unit, enemy)
             in_range_distance = self.get_attack_range_with_buffer_squared(friendly_unit, enemy, within_attack_buffer)
             if (enemy_distance < nearest_distance):
                 closest_enemy = enemy
@@ -590,7 +624,7 @@ class Enemy(GeometryMixin):
                     friendly_unit.position, self.get_predicted_position(enemy, seconds_ahead)
                 )
             else:
-                enemy_distance = self.safe_distance_squared(friendly_unit, enemy)
+                enemy_distance = self.distance_squared(friendly_unit, enemy)
             if enemy_distance <= distance_limit:
                 return (enemy, enemy_distance ** 0.5 - enemy.radius - friendly_unit.radius)
         return (None, 9999)
@@ -625,7 +659,7 @@ class Enemy(GeometryMixin):
             distance_limit = (max_distance + target_radius + candidate.radius) ** 2
             candidate_distance: float
             if isinstance(target, Unit):
-                candidate_distance = self.safe_distance_squared(target, candidate)
+                candidate_distance = self.distance_squared(target, candidate)
             else:
                 candidate_distance = cy_distance_to_squared(target, candidate.position)
             if candidate_distance <= distance_limit:
@@ -650,12 +684,12 @@ class Enemy(GeometryMixin):
             bonus_detection_distance = 0
             if is_mine:
                 bonus_detection_distance = 0.5 if detector.is_structure else 1.5
-            if self.safe_distance_squared(detector, unit) <= (detector.sight_range + unit.radius + bonus_detection_distance) ** 2:
+            if self.distance_squared(detector, unit) <= (detector.sight_range + unit.radius + bonus_detection_distance) ** 2:
                 return True
         for effect in self.bot.state.effects:
             if effect.id == EffectId.SCANNERSWEEP:
                 for position in effect.positions:
-                    if self.safe_distance_squared(position, unit) <= (13 + unit.radius) ** 2:
+                    if self.distance_squared(position, unit) <= (13 + unit.radius) ** 2:
                         return True
         return False
 

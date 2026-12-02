@@ -59,7 +59,7 @@ class HuntingSquad(Squad, GeometryMixin):
         if candidates:
             self.next_location = None
             self.closest_distance_to_next_location = float('inf')
-            target = self.closest_unit_to_unit(self.units.center, candidates, self.enemy.predicted_positions)
+            target = self.closest_unit_to_unit(self.units.center, candidates)
             target_position = self.enemy.predicted_positions.get(target.tag, target.position)
             for unit in self.units:
                 micro: BaseUnitMicro = MicroFactory.get_unit_micro(unit)

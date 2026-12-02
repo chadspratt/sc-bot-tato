@@ -19,8 +19,8 @@ class Tactics:
     def __init__(self, bot: BotAI):
         self.bot = bot
         
-        self.enemy: Enemy = Enemy(bot)
         self.map = Map(bot)
+        self.enemy: Enemy = Enemy(bot, self.map)
         self.intel = EnemyIntel(bot, self.map, self.enemy)
 
         self.army_mode = ArmyMode.STAGING

@@ -77,7 +77,6 @@ class Commander(GeometryMixin):
         # self.bot.client.debug_sphere_out(self.convert_point2_to_3(Point2(cy_towards(toward_natural, self.bot.game_info.map_center, 3)), 1, (0, 0, 255))
         # self.bot.client.debug_sphere_out(self.convert_point2_to_3(nearest_worker.position, self.bot), 3, (255, 0, 0))
  
-        await self.tactics.map.refresh_map(self.new_damage_by_position) # fast
         # check for stuck units
         await self.detect_stuck_units(iteration) # fast
 
@@ -192,6 +191,7 @@ class Commander(GeometryMixin):
         self.my_workers.update_references()
         self.military.update_references()
         self.tactics.update_references()
+        await self.tactics.map.refresh_map(self.new_damage_by_position)
         self.tactics.enemy.update_references()
         await self.build_order.update_references()
         self.stuck_units = UnitReferenceHelper.get_updated_units(self.stuck_units)

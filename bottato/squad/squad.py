@@ -4,6 +4,7 @@ from loguru import logger
 from typing import Dict, Tuple
 
 from sc2.bot_ai import BotAI
+from sc2.position import Point2
 from sc2.unit import Unit
 from sc2.units import Units
 
@@ -36,6 +37,10 @@ class Squad():
     def is_empty(self) -> bool:
         return len(self.units) == 0
 
+    @property
+    def position(self) -> Point2:
+        return self.units.center
+
     def remove(self, unit: Unit):
         logger.debug(f"Removing {unit} from {self.name} squad")
         try:
@@ -56,6 +61,13 @@ class Squad():
             if unit.tag == new_unit.tag:
                 return
         self.units.append(new_unit)
+
+    def recruit_all(self, new_units: Units):
+        for new_unit in new_units:
+            for unit in self.units:
+                if unit.tag == new_unit.tag:
+                    continue
+            self.units.append(new_unit)
 
     def transfer(self, unit: Unit, to_squad: Squad):
         self.remove(unit)

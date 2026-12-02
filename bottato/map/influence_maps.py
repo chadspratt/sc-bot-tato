@@ -10,6 +10,7 @@ from sc2.ids.effect_id import EffectId
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
 from sc2.unit import Unit
+from sc2.units import Units
 
 from bottato.log_helper import LogHelper
 from bottato.map_specifics import MapSpecifics
@@ -32,6 +33,7 @@ class InfluenceMaps():
         self.detection_grid = self.map_data.get_clean_air_grid()
         self.last_visible_grid = self.map_data.get_clean_air_grid()
         self.need_detection_grid = self.map_data.get_clean_air_grid()
+        self.enemy_threat_grid = self.map_data.get_pyastar_grid(0)
 
         # subtract weight for speed zones
         for destructable in self.bot.destructables:
@@ -46,13 +48,16 @@ class InfluenceMaps():
                 self.add_cost(position, 6, self.anti_air_grid, -1)
 
         for enemy in self.bot.all_enemy_units:
+            if not enemy.is_ready:
+                continue
+
             ground_range = UnitTypes.ground_range(enemy)
-            if ground_range > 0 and enemy.is_ready:
+            if ground_range > 0:
                 self.add_cost(enemy.position_tuple, ground_range + 1.5, self.ground_grid)
                 self.add_cost(enemy.position_tuple, ground_range + 1, self.reaper_grid, 1000)
 
             air_range = UnitTypes.air_range(enemy)
-            if air_range > 0 and enemy.is_ready:
+            if air_range > 0:
                 self.add_cost(enemy.position_tuple, air_range + 1, self.anti_air_grid, 1000)
                 self.add_cost(enemy.position_tuple, air_range + 2, self.anti_air_grid, 200)
 
@@ -75,6 +80,20 @@ class InfluenceMaps():
             self.add_cost(unit.position_tuple, unit.sight_range, self.last_visible_grid, np.inf)
         # change the infinities to 0 and decay all the rest to show the age of it last being visible
         self.last_visible_grid = np.where(self.last_visible_grid == np.inf, 0, self.last_visible_grid + 1)
+
+    def update_enemy_threat_map(self, enemy_units: Units):
+        for enemy in enemy_units:
+            attack_range = max(UnitTypes.ground_range(enemy), UnitTypes.air_range(enemy))
+            if attack_range > 0:
+                self.add_cost(enemy.position_tuple, attack_range, self.enemy_threat_grid)
+        self.enemy_threat_grid = np.where(self.enemy_threat_grid == np.inf, 0, self.enemy_threat_grid)
+
+    def get_weight(self, position: Point2, grid: np.ndarray) -> int:
+        point = (int(position[0]), int(position[1]))
+        return int(grid[point])
+
+    def get_enemy_density(self, position: Point2) -> int:
+        return self.get_weight(position, self.enemy_threat_grid)
 
     def get_unscouted_position_near(self, position: Point2, radius: float, age_limit: int) -> Optional[Point2]:
         """Get a random position within radius of the given position that hasn't been scouted in the last age_limit seconds."""

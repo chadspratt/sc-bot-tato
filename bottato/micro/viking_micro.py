@@ -67,7 +67,7 @@ class VikingMicro(BaseUnitMicro, GeometryMixin):
                 if nearby_enemies and len(nearby_enemies.filter(lambda u: u.is_flying or u.type_id == UnitTypeId.COLOSSUS)) == 0:
                     # land on enemy sieged tanks
                     nearest_enemy = cy_closest_to(unit.position, nearby_enemies)
-                    nearest_distance_sq = self.tactics.enemy.safe_distance_squared(unit, nearest_enemy)
+                    nearest_distance_sq = self.distance_squared(unit, nearest_enemy)
                     if nearest_enemy.type_id == UnitTypeId.SIEGETANKSIEGED:
                         if nearest_distance_sq > 3.24:
                             unit.move(self.tactics.map.get_pathable_position(nearest_enemy.position, unit))
@@ -257,7 +257,7 @@ class VikingMicro(BaseUnitMicro, GeometryMixin):
                 for threat in threats:
                     if not self.position_is_between(threat.position, unit.position, harass_location):
                         continue
-                    if threat.is_structure and self.tactics.enemy.safe_distance_squared(unit, threat) > self.tactics.enemy.get_attack_range_with_buffer_squared(threat, unit, 3):
+                    if threat.is_structure and self.distance_squared(unit, threat) > self.tactics.enemy.get_attack_range_with_buffer_squared(threat, unit, 3):
                         continue
                     if not threat.is_flying or UnitTypes.air_range(threat) >= unit.air_range:
                         # don't attack enemies that outrange

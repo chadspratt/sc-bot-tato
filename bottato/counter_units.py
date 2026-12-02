@@ -237,13 +237,12 @@ class CounterUnits():
             UnitTypeId.WIDOWMINE: 0.08, 
             UnitTypeId.MARINE: 0.25,
             UnitTypeId.SIEGETANK: -0.03,
-            UnitTypeId.HELLION: 0.15,
-            UnitTypeId.BATTLECRUISER: 0.02
+            UnitTypeId.HELLION: 0.15
         },
     }
 
     @staticmethod
-    def get_counters(enemy_counts: Dict[UnitTypeId, int]) -> dict[UnitTypeId, float]:
+    def get_counters(enemy_counts: Dict[UnitTypeId, int], use_raw_values: bool = False) -> dict[UnitTypeId, float]:
         """Count the number of each unit type in the given units."""
         counter_units: dict[UnitTypeId, float] = {}
         for enemy_type, enemy_count in enemy_counts.items():
@@ -256,8 +255,9 @@ class CounterUnits():
                     else:
                         counter_units[counter_type] = needed
 
-        for counter_type in list(counter_units.keys()):
-            counter_units[counter_type] = math.floor(counter_units[counter_type] + 0.35)
+        if not use_raw_values:
+            for counter_type in list(counter_units.keys()):
+                counter_units[counter_type] = math.floor(counter_units[counter_type] + 0.6)
         return counter_units
 
     # def get_counter(self, enemy_unit: Unit) -> dict[UnitTypeId, float]:

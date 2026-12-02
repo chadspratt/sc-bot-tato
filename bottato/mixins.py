@@ -70,6 +70,7 @@ def print_decorator_timers():
 
 
 class GeometryMixin:
+    predicted_positions: Dict[int, Point2] = {}
     @staticmethod
     def convert_point2_to_3(point2: Point2 | Unit, bot: BotAI) -> Point3:
         if isinstance(point2, Unit):
@@ -173,27 +174,28 @@ class GeometryMixin:
         ]
 
     @staticmethod
-    def distance(unit1: Unit | Point2, unit2: Unit | Point2, predicted_positions: Dict[int, Point2] | None = None) -> float:
-        if predicted_positions is not None:
-            if isinstance(unit1, Unit) and unit1.age != 0:
-                try:
-                    unit1 = predicted_positions[unit1.tag]
-                except KeyError:
-                    pass
-            if isinstance(unit2, Unit) and unit2.age != 0:
-                try:
-                    unit2 = predicted_positions[unit2.tag]
-                except KeyError:
-                    pass
+    def distance(unit1: Unit | Point2, unit2: Unit | Point2) -> float:
+        if isinstance(unit1, Unit) and unit1.age != 0:
+            try:
+                unit1 = GeometryMixin.predicted_positions[unit1.tag]
+            except KeyError:
+                pass
+        if isinstance(unit2, Unit) and unit2.age != 0:
+            try:
+                unit2 = GeometryMixin.predicted_positions[unit2.tag]
+            except KeyError:
+                pass
         return cy_distance_to(unit1.position, unit2.position)
         
     @staticmethod
     def distance_squared(unit1: Unit | Point2, unit2: Unit | Point2) -> float:
-        # warning: don't use with stale units
-        # use enemy.safe_distance_squared if some of the units could be out of vision
-        if isinstance(unit1, Unit) and isinstance(unit2, Unit):
-            return unit1.distance_to_squared(unit2)
-        return cy_distance_to_squared(unit1.position, unit2.position)
+        if isinstance(unit1, Unit):
+            if isinstance(unit2, Unit) and unit1.age == 0 and unit2.age == 0:
+                return unit1.distance_to_squared(unit2)
+            unit1 = GeometryMixin.predicted_positions[unit1.tag] if unit1.tag in GeometryMixin.predicted_positions else unit1.position
+        if isinstance(unit2, Unit):
+            unit2 = GeometryMixin.predicted_positions[unit2.tag] if unit2.tag in GeometryMixin.predicted_positions else unit2.position
+        return cy_distance_to_squared(unit1, unit2)
     
     @staticmethod
     def grid_distance(unit1: Unit | Point2, unit2: Unit | Point2) -> float:
@@ -245,12 +247,12 @@ class GeometryMixin:
         return False
 
     @staticmethod
-    def closest_unit_to_unit(unit1: Unit | Point2, units: Units, predicted_positions: Dict[int, Point2] | None = None) -> Unit:
+    def closest_unit_to_unit(unit1: Unit | Point2, units: Units) -> Unit:
         assert units, "units list is empty"
         closest_distance = 9999
         closest_unit: Unit = units[0]
         for unit in units:
-            new_distance = GeometryMixin.distance(unit1, unit, predicted_positions)
+            new_distance = GeometryMixin.distance(unit1, unit)
             if new_distance < closest_distance:
                 closest_distance = new_distance
                 closest_unit = unit
@@ -260,12 +262,12 @@ class GeometryMixin:
     def closest_member_to_member(units1: Units, units2: Units) -> tuple[Unit, Unit]:
         assert units1, "units1 list is empty"
         assert units2, "units2 list is empty"
-        closest_distance = 9999
+        closest_distance = 999999
         closest_unit1: Unit = units1[0]
         closest_unit2: Unit = units2[0]
         for unit1 in units1:
             for unit2 in units2:
-                new_distance = GeometryMixin.distance(unit1, unit2)
+                new_distance = GeometryMixin.distance_squared(unit1, unit2)
                 if new_distance < closest_distance:
                     closest_distance = new_distance
                     closest_unit1 = unit1

@@ -1,5 +1,5 @@
 from loguru import logger
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from cython_extensions.geometry import (
     cy_distance_to,
@@ -110,14 +110,37 @@ class Military(GeometryMixin, DebugMixin):
 
         await self.manage_special_squads()
 
-        self.enemies_in_base = await self.get_enemies_in_base()
-        await self.harass(self.enemies_in_base)
-        if self.enemies_in_base(UnitTypeId.NYDUSCANAL):
-            return  # nydus response handled in get_enemies_in_base, don't conflict with it
-        defend_with_main_army, countered_enemies = await self.counter_enemies_in_base()
+        enemy_squads = self.enemy.squads
+        enemy_squads_with_distance: List[Tuple[float, Squad]] = []
+        if self.bot.townhalls.exists:
+            for s in enemy_squads:
+                squad_position = s.position
+                closest_base = self.closest_unit_to_unit(squad_position, self.bot.townhalls)
+                enemy_squads_with_distance.append((cy_distance_to_squared(squad_position, closest_base.position), s))
+            enemy_squads_with_distance.sort()
+
+        countered_squad_count = await self.defend_base(enemy_squads_with_distance)
+        countered_squads = enemy_squads_with_distance[:countered_squad_count]
+        uncountered_squads = enemy_squads_with_distance[countered_squad_count:]
+        enemies_in_base = Units([], self.bot)
+        enemies_outside_base = Units([], self.bot)
+        for _, squad in countered_squads:
+            enemies_in_base.extend(squad.units)
+        for distance, squad in uncountered_squads:
+            if distance < 625:
+                enemies_in_base.extend(squad.units)
+            else:
+                enemies_outside_base.extend(squad.units)
+
+        # self.enemies_in_base = await self.get_enemies_in_base()
+        await self.harass(enemies_in_base)
+        # if enemies_in_base(UnitTypeId.NYDUSCANAL):
+        #     return  # nydus response handled in get_enemies_in_base, don't conflict with it
+        # defend_with_main_army, countered_enemies = await self.counter_enemies_in_base()
         
-        self.intel.army_ratio = self.calculate_army_ratio()
-        enemies_in_base_ratio = self.calculate_army_ratio(self.enemies_in_base)
+        self.intel.army_ratio = self.calculate_army_ratio(self.main_army.units)
+        # self.intel.army_ratio = self.calculate_army_ratio(self.main_army.units.copy(), enemies_outside_base)
+        # enemies_in_base_ratio = self.calculate_army_ratio(enemies_in_base)
         self.intel.avg_enemy_age = self.enemy.get_average_enemy_age()
         required_ratio_for_offense = 1.2 + self.intel.avg_enemy_age * 0.005
         # # don't launch an early attack with bad intel
@@ -134,9 +157,9 @@ class Military(GeometryMixin, DebugMixin):
             or self.bot.supply_used > ignore_ratio_threshold \
             or self.offense_started and self.intel.army_ratio > required_ratio_for_offense - 0.5
         army_is_grouped = self.main_army.is_grouped()
-        mount_offense = army_is_big_enough and not defend_with_main_army
+        mount_offense = army_is_big_enough
 
-        if not self.enemies_in_base and self.intel.proxy_buildings and self.main_army.units.amount > 2:
+        if not enemies_in_base and self.intel.proxy_buildings and self.main_army.units.amount > 2:
             # if proxy buildings detected, mount offense even if army is small
             mount_offense = True
         elif self.tactics.is_active(Tactic.WORKER_RUSH_COUNTER_ATTACK):
@@ -144,7 +167,7 @@ class Military(GeometryMixin, DebugMixin):
             # launch a counterattack, probably needs more nuance to not continue suiciding if attack fails
             mount_offense = True
         elif mount_offense and not punish_early_third: # previously 600
-            military_scouts = self.bot.units([UnitTypeId.REAPER, UnitTypeId.VIKINGFIGHTER])
+            military_scouts = self.bot.units([UnitTypeId.REAPER, UnitTypeId.VIKINGFIGHTER]) + self.banshee_harass.units
             reaper_is_alive = military_scouts.of_type(UnitTypeId.REAPER).exists
             military_size = self.bot.units.exclude_type([UnitTypeId.SCV, UnitTypeId.MULE]).amount
             enemy_is_one_basing = len(self.intel.enemy_base_built_times) < 2 and self.bot.time < 480
@@ -158,8 +181,8 @@ class Military(GeometryMixin, DebugMixin):
             if not self.tactics._enemy_has_marine_counters():
                 mount_offense = True
                 LogHelper.add_log(f"proxy barracks: mounting offense due to early expansion and lack of marine counters")
-        if not mount_offense and self.enemies_in_base and self.intel.army_ratio > 1.0:
-            defend_with_main_army = True
+        # if not mount_offense and enemies_in_base and self.intel.army_ratio > 1.0:
+        #     defend_with_main_army = True
 
         if self.offense_started and not mount_offense:
             self.aborted_attack_count += 1
@@ -168,7 +191,7 @@ class Military(GeometryMixin, DebugMixin):
         previous_mode = self.tactics.army_mode
         if mount_offense:
             self.tactics.army_mode = ArmyMode.ATTACKING
-        elif defend_with_main_army:
+        elif enemies_in_base:
             self.tactics.army_mode = ArmyMode.DEFENDING
             self.last_defense_time = self.bot.time
         else:
@@ -176,7 +199,7 @@ class Military(GeometryMixin, DebugMixin):
         if self.tactics.army_mode != previous_mode:
             LogHelper.add_log(f"army mode changed from {previous_mode} to {self.tactics.army_mode}\narmy ratio/required {self.intel.army_ratio:.2f}/{required_ratio_for_offense:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}, enemies in base {self.enemies_in_base.amount}")
     
-        self.status_message = f"m{self.bot.minerals}, g{self.bot.vespene}, s{self.bot.supply_used}/{self.bot.supply_cap}, army ratio {self.intel.army_ratio:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}\nbigger: {army_is_big_enough}, grouped: {army_is_grouped}\nattacking: {mount_offense}\ndefending: {defend_with_main_army}"
+        self.status_message = f"m{self.bot.minerals}, g{self.bot.vespene}, s{self.bot.supply_used}/{self.bot.supply_cap}, army ratio {self.intel.army_ratio:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}\nbigger: {army_is_big_enough}, grouped: {army_is_grouped}\nattacking: {mount_offense}\ndefending: {enemies_in_base.exists}"
         self.bot.client.debug_text_screen(self.status_message, (0.01, 0.01))
 
         bunkers = Units([b.structure for b in self.bunkers if b.structure], self.bot)
@@ -198,36 +221,26 @@ class Military(GeometryMixin, DebugMixin):
         if self.main_army.units:
             self.main_army.draw_debug_box()
             self.main_army.update_formation()
-            if defend_with_main_army:
-                army_count = self.main_army.units.amount
-                if army_count < 10 or self.bot.townhalls.amount < 2:
-                    ramp_barracks = self.bot.structures(UnitTypeId.BARRACKS).filter(lambda b: cy_distance_to_squared(b.position, self.bot.main_base_ramp.top_center) < 25)
-                    if ramp_barracks:
-                        LogHelper.add_log(f"squad {self.main_army.name} staging behind ramp barracks")
-                        behind_barracks_position = cy_towards(ramp_barracks.first.position, self.bot.main_base_ramp.top_center, -1)
-                        await self.main_army.move(Point2(behind_barracks_position), force_move=army_count < 5)
-                        return
-                if self.bot.time > 420 or enemies_in_base_ratio >= 0.8:
-                    LogHelper.add_log(f"squad {self.main_army.name} mounting defense")
-                    await self.main_army.move(cy_closest_to(self.main_army.position, self.enemies_in_base).position)
-                    return
-            elif mount_offense:
+            offense_squad_count = 0
+            if mount_offense:
                 if len(self.intel.proxy_buildings) > 0 and self.bot.time < 420:
                     LogHelper.add_log(f"squad {self.main_army.name} clearing proxy buildings")
                     target_position = cy_closest_to(self.main_army.position, self.intel.proxy_buildings).position
                     await self.main_army.move(target_position)
                     return
                 else:
-                    target_position: Point2 | None = self.get_offense_target_position(countered_enemies)
-                    if not army_is_grouped:
-                        await self.regroup(target_position)
-                        return
-                    else:
-                        if target_position:
-                            LogHelper.add_log(f"squad {self.main_army.name} mounting offense")
-                            await self.main_army.move(target_position) # slow, 50%+ of command time
-                            return
-            await self.move_army_to_staging_location()
+                    for _, enemy_squad in uncountered_squads:
+                        offense_squad = self.fill_counter_squad(enemy_squad.units, f"offense{offense_squad_count}")
+                        if offense_squad is None:
+                            continue
+                        offense_squad_count += 1
+                        await offense_squad.move(enemy_squad.units[0].position)
+                        LogHelper.add_log(f"attacking {enemy_squad} at {enemy_squad.units[0].position} with {offense_squad}")
+                    if self.main_army.units:
+                        army_target = self.get_offense_target_position()
+                        await self.main_army.move(army_target)
+            else:
+                await self.move_army_to_staging_location()
 
     @timed_async
     async def get_enemies_in_base(self) -> Units:
@@ -259,7 +272,101 @@ class Military(GeometryMixin, DebugMixin):
 
         logger.debug(f"enemies in base {enemies_in_base}")
         return enemies_in_base
-    
+
+    @timed_async
+    async def defend_base(self, enemy_squads: List[Tuple[float, Squad]]) -> int:
+        # clear existing squads
+        for squad in list(self.squads):
+            if squad.name.startswith("defense") or squad.name.startswith("offense"):
+                self.transfer_all(squad, self.main_army)
+                self.squads.remove(squad)
+
+        army_count = self.main_army.units.amount
+        if army_count < 5 or self.bot.townhalls.amount < 2:
+            ramp_barracks = self.bot.structures(UnitTypeId.BARRACKS).filter(lambda b: cy_distance_to_squared(b.position, self.bot.main_base_ramp.top_center) < 25)
+            if ramp_barracks:
+                LogHelper.add_log(f"squad {self.main_army.name} staging behind ramp barracks")
+                behind_barracks_position = cy_towards(ramp_barracks.first.position, self.bot.main_base_ramp.top_center, -1)
+                await self.main_army.move(Point2(behind_barracks_position), force_move=army_count < 5)
+                return 0
+
+        stay_in_base = self.bot.time < 300 and self.bot.units((UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED)).amount == 0
+
+        defense_squad_count = 0
+        # assign squads to counter enemies that are alone or in small groups
+        for distance, enemy_squad in enemy_squads:
+            if distance > 625:
+                break
+            if BuildType.RUSH in self.intel.enemy_builds_detected and self.bot.units.exclude_type(UnitTypeId.SCV).amount < 10:
+                # don't send out units if getting rushed and army is small
+                break
+            if not self.main_army.units.exists:
+                break
+
+            enemies = enemy_squad.units
+            if stay_in_base:
+                # until we get a tank, don't engage ground enemies outside the main until they reach the ramp
+                main_base_height = self.bot.get_terrain_height(self.bot.start_location)
+                enemies = enemies.filter(lambda e: e.is_flying or abs(self.bot.get_terrain_height(e) - main_base_height) < 1 and cy_distance_to_squared(e.position, self.bot.main_base_ramp.top_center) < 9)
+
+                if not enemies.exists:
+                    continue
+
+            defense_squad = self.fill_counter_squad(enemies, f"defense{defense_squad_count}")
+            if defense_squad is None:
+                continue
+            defense_squad_count += 1
+
+            await defense_squad.move(enemies[0].position)
+            LogHelper.add_log(f"defending against {enemy_squad} at {enemies[0].position} with {defense_squad}")
+
+        return defense_squad_count
+
+    def fill_counter_squad(self, enemies: Units, squad_name: str) -> FormationSquad | None:
+        enemy_counts = UnitTypes.count_units_by_type(enemies)
+        desired_counters = CounterUnits.get_counters(enemy_counts, use_raw_values=True)
+        if not desired_counters:
+            return None
+
+        sorted_counters: List[Tuple[float, UnitTypeId]] = []
+        for counter_type in desired_counters.keys():
+            sorted_counters.append((desired_counters[counter_type], counter_type))
+        # sort counters by (most_needed, smallest_supply)
+        sorted_counters.sort(key=lambda c: (c[0], -1 * UnitTypes.get_supply_cost(c[1])), reverse=True)
+
+        enemy_position = enemies[0].position
+        counter_squad = FormationSquad(self.bot, self.enemy, self.map, name=squad_name)
+
+        missing_supply = 0
+        for desired_count, unit_type in sorted_counters:
+            if desired_count <= 0:
+                break
+            while desired_count >= 0.4:
+                available_units = self.main_army.units.of_type(unit_type).filter(lambda u: u.health_percentage > 0.4)
+                if available_units:
+                    self.transfer(self.closest_unit_to_unit(enemy_position, available_units), self.main_army, counter_squad)
+                    desired_count -= 1
+                else:
+                    missing_supply += desired_count * UnitTypes.get_supply_cost(unit_type)
+                    break
+
+            # go back through the list and fill in any missing units with other desirable types
+        for desired_count, unit_type in sorted_counters:
+            if missing_supply <= 0:
+                break
+            if desired_count <= 0:
+                break
+            unit_supply = UnitTypes.get_supply_cost(unit_type)
+            while missing_supply > 0:
+                available_units = self.main_army.units.of_type(unit_type).filter(lambda u: u.health_percentage > 0.4)
+                if available_units:
+                    self.transfer(self.closest_unit_to_unit(enemy_position, available_units), self.main_army, counter_squad)
+                    missing_supply -= unit_supply
+                else:
+                    break
+
+        return counter_squad
+
     @timed_async
     async def counter_enemies_in_base(self) -> tuple[bool, Dict[int, FormationSquad]]:
         defend_with_main_army = False
@@ -286,13 +393,13 @@ class Military(GeometryMixin, DebugMixin):
                 break
             elif defend_with_main_army:
                 break
-            
+
             if enemy.tag in countered_enemies:
                 continue
 
             enemy_group = [e for e in self.enemies_in_base
                             if e.tag not in countered_enemies
-                            and (enemy.tag == e.tag or self.distance(enemy, e, self.enemy.predicted_positions) < 8)]
+                            and (enemy.tag == e.tag or self.distance(enemy, e) < 8)]
             nonthreats_excluded = [e for e in enemy_group if e.type_id not in UnitTypes.NON_THREATS]
 
             defense_squad = FormationSquad(self.bot, self.enemy, self.map, name=f"defense{defense_squad_count}")
@@ -326,7 +433,7 @@ class Military(GeometryMixin, DebugMixin):
         if not bunker.structure:
             self.empty_bunker(bunker)
             return
-        
+
         if self.tactics.is_active(Tactic.PROXY_BARRACKS):
             self.empty_bunker(bunker)
             return
@@ -335,7 +442,7 @@ class Military(GeometryMixin, DebugMixin):
                 # SCV accidentally entered bunker, remove them
                 self.empty_bunker(bunker)
                 return
-        
+
         is_currently_occupied = len(bunker.structure.passengers) > 0
         is_occupied_by_healthy_unit = any(u.health_percentage == 1.0 for u in bunker.units)
         buffer = 2 if is_currently_occupied else 1
@@ -407,7 +514,7 @@ class Military(GeometryMixin, DebugMixin):
                             if cargo_remaining <= 0:
                                 return
                             cargo_remaining -= self.add_to_bunker(bunker, healthy, visible_enemies)
-                                
+
     def add_to_bunker(self, bunker: Bunker, unit: Unit, enemies: Units) -> int:
         if unit.cargo_size == 0 or bunker.structure is None:
             return 0
@@ -441,8 +548,9 @@ class Military(GeometryMixin, DebugMixin):
             self.anti_banshee_units = self.bot.enemy_units((UnitTypeId.VIKINGFIGHTER, UnitTypeId.PHOENIX, UnitTypeId.MUTALISK))
         anti_air_in_base = enemies_in_base.filter(lambda u: UnitTypes.can_attack_air(u))
         if self.anti_banshee_units:
-            LogHelper.add_log("moving banshee to main squad due to counter units7")
-            self.transfer_all(self.banshee_harass, self.main_army)
+            if self.banshee_harass.units:
+                LogHelper.add_log("moving banshee to main squad due to counter units")
+                self.transfer_all(self.banshee_harass, self.main_army)
         elif len(enemies_in_base) >= 3 and anti_air_in_base.amount <= 2:
             # defend base instead of harassing, or too dangerous to harass
             LogHelper.add_log("moving banshee to main squad due to enemies in base")
@@ -453,7 +561,7 @@ class Military(GeometryMixin, DebugMixin):
             if banshees:
                 LogHelper.add_log("moving banshee to harass squad")
                 self.transfer(banshees[0], self.main_army, self.banshee_harass)
-            
+
         await self.reaper_harass.harass(self.intel)
         await self.banshee_harass.harass(self.intel)
         await self.manage_medivac_drop()
@@ -507,7 +615,6 @@ class Military(GeometryMixin, DebugMixin):
             await self.medivac_drop.harass(self.intel)
             return
 
-
     @timed_async
     async def manage_special_squads(self):
         if self.tactics.is_active(Tactic.WORKER_RUSH_COUNTER_ATTACK):
@@ -541,44 +648,20 @@ class Military(GeometryMixin, DebugMixin):
                         # don't partially form squads
                         units_to_transfer.clear()
                         break
-            
+
             for unit in units_to_transfer:
                 self.transfer(unit, self.main_army, hunter_squad)
             if hunter_squad.units:
                 await hunter_squad.hunt(squad_type.target_types)
 
     @timed
-    def get_offense_target_position(self, countered_enemies: Dict[int, FormationSquad]) -> Point2:
+    def get_offense_target_position(self) -> Point2:
         army_position = self.main_army.position
         target_position: Point2
-        attackable_enemies = self.enemy.enemies_in_view.filter(
-            lambda unit: not unit.is_structure
-                and self.enemy.can_be_attacked(unit, self.enemy.get_recent_enemies())
-                and unit.armor < 10
-                and unit.tag not in countered_enemies)
-        
-        ignored_enemy_tags = set()
+
         closest_structure = cy_closest_to(army_position, self.bot.enemy_structures) if self.bot.enemy_structures else None
-        closest_structure_distance = cy_distance_to_squared(closest_structure.position, army_position) if closest_structure else 100000
-        enemy_army: Units | None = None
-        enemy_army_distance: float = 100000
 
-        for enemy in attackable_enemies:
-            enemy_distance = cy_distance_to_squared(enemy.position, army_position)
-            if enemy.tag in ignored_enemy_tags or enemy_distance > closest_structure_distance:
-                continue
-            enemy_group = attackable_enemies.filter(lambda e: e.tag not in ignored_enemy_tags
-                            and self.enemy.safe_distance_squared(enemy, e) < 64)
-            if len(enemy_group) >= 3:
-                enemy_army = enemy_group
-                enemy_army_distance = enemy_distance
-                break
-            for e in enemy_group:
-                ignored_enemy_tags.add(e.tag)
-
-        if enemy_army and enemy_army_distance < closest_structure_distance:
-            target_position = Point2(cy_center(enemy_army))
-        elif closest_structure:
+        if closest_structure:
             target_position = closest_structure.position
         else:
             newest_enemy_base = self.intel.get_newest_enemy_base()
@@ -587,7 +670,7 @@ class Military(GeometryMixin, DebugMixin):
             else:
                 target_position = self.bot.enemy_start_locations[0]
         return target_position
-    
+
     @timed_async
     async def move_army_to_staging_location(self):
         newest_enemy_base = self.intel.get_newest_enemy_base()
@@ -672,14 +755,16 @@ class Military(GeometryMixin, DebugMixin):
                         break
                     i += 1
         await self.main_army.move(army_center, target_position)
-    
+
     passenger_stand_ins: Dict[UnitTypeId, Unit] = {}
     damage_by_type_cache_friendly: Dict[UnitTypeId, Dict[UnitTypeId, float]] = {}
     damage_by_type_cache_enemy: Dict[UnitTypeId, Dict[UnitTypeId, float]] = {}
     damage_by_type_cache_timestamp: float = 0.0
     # XXX why does this fluctuate
     @timed
-    def calculate_army_ratio(self, enemies_in_base: Units | None = None) -> float:
+    def calculate_army_ratio(self, friendlies: Units, enemies_in_base: Units | None = None) -> float:
+        # create copy so we can add passengers to list without breaking things
+        friendlies = friendlies.copy()
         # update in case new upgrades have finished
         if self.bot.time - self.damage_by_type_cache_timestamp > 20:
             self.damage_by_type_cache_friendly.clear()
@@ -693,7 +778,7 @@ class Military(GeometryMixin, DebugMixin):
             last_enemy_killed_time = self.enemy.last_enemy_killed_time(military_only=True)
             max_seconds_since_killed = self.bot.time - last_enemy_killed_time + 60
             enemies = self.enemy.get_army(max_seconds_since_killed=max_seconds_since_killed).filter(lambda unit: not unit.is_structure)
-        friendlies = self.main_army.units.copy()
+        # friendlies = self.main_army.units.copy()
         for friendly in friendlies + self.top_ramp_bunker.units + self.natural_bunker.units:
             if hasattr(friendly, "build_progress"):
                 self.passenger_stand_ins[friendly.type_id] = friendly
@@ -706,7 +791,7 @@ class Military(GeometryMixin, DebugMixin):
             if bunker.structure and bunker.structure.passengers:
                 for passenger in bunker.structure.passengers:
                     friendlies.append(passenger)
-                    
+
         if not enemies:
             return 10.0
         if not friendlies:
@@ -714,7 +799,7 @@ class Military(GeometryMixin, DebugMixin):
 
         friendly_damage: float = self.calculate_total_damage(friendlies, enemies, self.damage_by_type_cache_friendly)
         enemy_damage: float = self.calculate_total_damage(enemies, friendlies, self.damage_by_type_cache_enemy)
-        
+
         friendly_health: float = sum([unit.health for unit in friendlies])
         medivac_energy = sum([unit.energy for unit in medivacs if unit.energy > 15])
         friendly_health += medivac_energy * 4
@@ -750,7 +835,7 @@ class Military(GeometryMixin, DebugMixin):
             # add total average damage for all attackers of this type
             total_damage += average_damage * len(attacker_list)
         return total_damage
-    
+
     @timed
     def calculate_damage_by_type(self, attackers: Dict[UnitTypeId, List[Unit]], targets: Dict[UnitTypeId, List[Unit]], damage_by_type_cache: Dict[UnitTypeId, Dict[UnitTypeId, float]]):
         # calculate dps vs each target type if not already cached
@@ -783,7 +868,7 @@ class Military(GeometryMixin, DebugMixin):
                     if UnitTypes.range_vs_target(attacker, target) > UnitTypes.range_vs_target(target, attacker):
                         dps *= 1.1  # bonus for more range
                     damage_by_type_cache[attacker_type][target_type] = dps
-    
+
     def get_non_passenger_from_list(self, unit_list: List[Unit]) -> Unit | None:
         for unit in unit_list:
             if hasattr(unit, "build_progress"):
