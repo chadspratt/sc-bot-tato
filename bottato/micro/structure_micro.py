@@ -462,11 +462,12 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
             # scan when attacking and enemy is older than 50 seconds and scan is available
             if self.tactics.army_mode == ArmyMode.ATTACKING and self.tactics.intel.army_ratio < 2.0 and self.tactics.intel.avg_enemy_age > 30:
                 visible_army = self.bot.enemy_units.exclude_type(UnitTypes.NON_THREATS)
-                most_grouped_enemy, enemy_group = self.get_most_grouped_unit(visible_army, self.bot)
-                if len(enemy_group) >= 5:
-                    scan_position = cy_towards(most_grouped_enemy.position, self.bot.start_location, -8)
-                    orbital_with_energy(AbilityId.SCANNERSWEEP_SCAN, Point2(scan_position))
-                    self.last_scan_time = self.bot.time
+                if visible_army:
+                    most_grouped_enemy, enemy_group = self.get_most_grouped_unit(visible_army, self.bot)
+                    if len(enemy_group) >= 5:
+                        scan_position = cy_towards(most_grouped_enemy.position, self.bot.start_location, -8)
+                        orbital_with_energy(AbilityId.SCANNERSWEEP_SCAN, Point2(scan_position))
+                        self.last_scan_time = self.bot.time
             return
 
         ravens = self.bot.units(UnitTypeId.RAVEN)
@@ -492,7 +493,7 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
             if not attackers:
                 continue
             if isinstance(enemy, Unit):
-                attackers = self.enemy.threats_to(enemy, attackers)
+                attackers = self.enemy.threats_to(enemy, attackers, ignore_can_be_attacked=True)
                 # scan if there is more than a single marine available to attack
                 if attackers.amount > 1 or attackers.exclude_type(UnitTypeId.MARINE).amount > 0:
                     enemies_to_scan.append(enemy)

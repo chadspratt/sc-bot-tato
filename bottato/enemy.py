@@ -380,10 +380,10 @@ class Enemy(GeometryMixin):
         UnitTypeId.LURKERMPBURROWED
     ))
     @timed
-    def threats_to(self, unit: Unit, attackers: Units, attack_range_buffer: float = 0, first_only: bool = False) -> Units:
+    def threats_to(self, unit: Unit, attackers: Units, attack_range_buffer: float = 0, first_only: bool = False, ignore_can_be_attacked: bool = False) -> Units:
         in_range = Units([], self.bot)
 
-        if self.can_be_attacked(unit, attackers):
+        if ignore_can_be_attacked or self.can_be_attacked(unit, attackers):
             attackers = attackers.filter(lambda u: UnitTypes.can_attack_target(u, unit)
                                         and (attack_range_buffer > 0 or u.age == 0 or u.type_id in self.unseen_threat_types))
 
@@ -754,6 +754,7 @@ class Enemy(GeometryMixin):
             if nearby_need_detection:
                 return nearby_need_detection
             return []
+        LogHelper.add_log(f"need detection: {need_detection}")
         return need_detection
     
     def mark_position_as_needing_detection(self, position: Point2):
