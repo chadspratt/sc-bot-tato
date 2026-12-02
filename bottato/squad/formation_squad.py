@@ -3,7 +3,8 @@ from __future__ import annotations
 from loguru import logger
 from typing import Dict, Tuple
 
-from cython_extensions.units_utils import cy_center
+from cython_extensions.geometry import cy_distance_to, cy_towards
+from cython_extensions.units_utils import cy_center, cy_closest_to
 from sc2.bot_ai import BotAI
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2, Point3
@@ -12,6 +13,7 @@ from sc2.units import Units
 
 from bottato.enemy import Enemy
 from bottato.enums import SquadFormationType, UnitMicroType
+from bottato.log_helper import LogHelper
 from bottato.map.map import Map
 from bottato.micro.base_unit_micro import BaseUnitMicro
 from bottato.micro.micro_factory import MicroFactory
@@ -146,7 +148,12 @@ class FormationSquad(Squad, GeometryMixin):
     async def move(self, destination: Point2, facing_position: Point2 | None = None, force_move: bool = False):
         if not self.units:
             return
-        self._destination = destination
+
+        if not self.is_grouped:
+            self._destination = await self.get_regroup_position(destination)
+        else:
+            self._destination = destination
+
         most_grouped_unit, grouped_units = self.get_most_grouped_unit(self.units, self.bot, 10)
         if facing_position is None:
             if destination == self.position:
@@ -192,3 +199,29 @@ class FormationSquad(Squad, GeometryMixin):
                 else:
                     self.last_ungrouped_time = self.bot.time
         return False
+    
+    @timed_async
+    async def get_regroup_position(self, target_position: Point2) -> Point2:
+        LogHelper.add_log(f"{self.name} regrouping")
+        sieged_tanks = self.bot.units.of_type(UnitTypeId.SIEGETANKSIEGED).filter(lambda u: u.distance_to_squared(self.position) < 225)
+        army_center: Point2
+        if sieged_tanks:
+            # regroup on sieged tanks so as not to abandon them
+            army_center = cy_closest_to(target_position, sieged_tanks).position
+        else:
+            army_center = cy_closest_to(target_position, self.units).position
+            # back off if too close to enemy
+            closest_enemy = army_center.closest(self.bot.enemy_units) if self.bot.enemy_units else None
+            remaining_distance = 15 - cy_distance_to(closest_enemy.position, army_center) if closest_enemy else 0
+            if remaining_distance > 0:
+                path = self.map.get_path_points(army_center, self.bot.start_location)
+                i = 0
+                while i + 1 < len(path):
+                    army_center = path[i + 1]
+                    next_node_distance = cy_distance_to(path[i], path[i + 1])
+                    remaining_distance -= next_node_distance
+                    if remaining_distance < 0:
+                        army_center = Point2(cy_towards(path[i + 1], path[i], -remaining_distance))
+                        break
+                    i += 1
+        return army_center

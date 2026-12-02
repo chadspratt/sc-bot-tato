@@ -459,6 +459,14 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
         need_detection = self.enemy.things_needing_detection(include_visible=False)
 
         if not need_detection:
+            # scan when attacking and enemy is older than 50 seconds and scan is available
+            if self.tactics.army_mode == ArmyMode.ATTACKING and self.tactics.intel.army_ratio < 2.0 and self.tactics.intel.avg_enemy_age > 30:
+                visible_army = self.bot.enemy_units.exclude_type(UnitTypes.NON_THREATS)
+                most_grouped_enemy, enemy_group = self.get_most_grouped_unit(visible_army, self.bot)
+                if len(enemy_group) >= 5:
+                    scan_position = cy_towards(most_grouped_enemy.position, self.bot.start_location, -8)
+                    orbital_with_energy(AbilityId.SCANNERSWEEP_SCAN, Point2(scan_position))
+                    self.last_scan_time = self.bot.time
             return
 
         ravens = self.bot.units(UnitTypeId.RAVEN)
@@ -490,19 +498,19 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
                     enemies_to_scan.append(enemy)
 
         # scan when attacking and enemy is older than 50 seconds and scan is available
-        if self.tactics.army_mode == ArmyMode.ATTACKING and self.tactics.intel.avg_enemy_age > 50 and time_since_scan > 30:
-            LogHelper.add_log(f"Scanning to detect {enemies_to_scan}")
-            visible_army = self.bot.enemy_units.exclude_type(UnitTypes.NON_THREATS)
-            scan_position = None
-            if visible_army:
-                sorted_army = cy_sorted_by_distance_to(visible_army, self.bot.start_location)
-                furthest_enemy = sorted_army[-1]
-                scan_position = furthest_enemy.position.towards(self.bot.start_location, -7)
+        # if self.tactics.army_mode == ArmyMode.ATTACKING and self.tactics.intel.avg_enemy_age > 50 and time_since_scan > 30:
+        #     LogHelper.add_log(f"Scanning to detect {enemies_to_scan}")
+        #     visible_army = self.bot.enemy_units.exclude_type(UnitTypes.NON_THREATS)
+        #     scan_position = None
+        #     if visible_army:
+        #         sorted_army = cy_sorted_by_distance_to(visible_army, self.bot.start_location)
+        #         furthest_enemy = sorted_army[-1]
+        #         scan_position = furthest_enemy.position.towards(self.bot.start_location, -7)
 
-            if scan_position:
-                orbital_with_energy(AbilityId.SCANNERSWEEP_SCAN, scan_position)
-                self.last_scan_time = self.bot.time
-                return
+        #     if scan_position:
+        #         orbital_with_energy(AbilityId.SCANNERSWEEP_SCAN, scan_position)
+        #         self.last_scan_time = self.bot.time
+        #         return
 
         # drop one scan per step 
         if enemies_to_scan:

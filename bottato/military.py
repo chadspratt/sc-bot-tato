@@ -730,31 +730,6 @@ class Military(GeometryMixin, DebugMixin):
                     break
         await self.main_army.move(staging_location, self.bot.game_info.map_center, force_move=force_move)
 
-    @timed_async
-    async def regroup(self, target_position: Point2):
-        LogHelper.add_log(f"main_army regrouping")
-        sieged_tanks = self.bot.units.of_type(UnitTypeId.SIEGETANKSIEGED).filter(lambda u: u.distance_to_squared(self.main_army.position) < 225)
-        army_center: Point2
-        if sieged_tanks:
-            # regroup on sieged tanks so as not to abandon them
-            army_center = cy_closest_to(target_position, sieged_tanks).position
-        else:
-            army_center = cy_closest_to(target_position, self.main_army.units).position
-            # back off if too close to enemy
-            closest_enemy = army_center.closest(self.bot.enemy_units) if self.bot.enemy_units else None
-            remaining_distance = 15 - cy_distance_to(closest_enemy.position, army_center) if closest_enemy else 0
-            if remaining_distance > 0:
-                path = self.map.get_path_points(army_center, self.bot.start_location)
-                i = 0
-                while i + 1 < len(path):
-                    army_center = path[i + 1]
-                    next_node_distance = cy_distance_to(path[i], path[i + 1])
-                    remaining_distance -= next_node_distance
-                    if remaining_distance < 0:
-                        army_center = Point2(cy_towards(path[i + 1], path[i], -remaining_distance))
-                        break
-                    i += 1
-        await self.main_army.move(army_center, target_position)
 
     passenger_stand_ins: Dict[UnitTypeId, Unit] = {}
     damage_by_type_cache_friendly: Dict[UnitTypeId, Dict[UnitTypeId, float]] = {}
