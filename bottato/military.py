@@ -117,7 +117,7 @@ class Military(GeometryMixin, DebugMixin):
                 squad_position = s.position
                 closest_base = self.closest_unit_to_unit(squad_position, self.bot.townhalls)
                 enemy_squads_with_distance.append((cy_distance_to_squared(squad_position, closest_base.position), s))
-            enemy_squads_with_distance.sort()
+            enemy_squads_with_distance.sort(key=lambda s: s[0])
 
         countered_squad_count = await self.defend_base(enemy_squads_with_distance)
         countered_squads = enemy_squads_with_distance[:countered_squad_count]
