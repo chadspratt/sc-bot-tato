@@ -1289,7 +1289,7 @@ class BuildOrder():
                     is_proxy_barracks = (build_step.is_unit_type(UnitTypeId.BARRACKS)
                             and self.tactics.is_active(Tactic.PROXY_BARRACKS)
                             and self.bot.time < 200)
-                    if is_proxy_barracks or is_worker_rush_wall or (percent_affordable >= 0.75 and production_readiness == 1.0):
+                    if is_proxy_barracks or is_worker_rush_wall or (percent_affordable >= 0.8 and production_readiness == 1.0):
                         await build_step.position_worker(self.special_locations, detected_enemy_builds, self.floating_building_destinations)
                         # # add to started since the worker controller should start it once there are enough resources
                         # self.started.append(build_queue.pop(execution_index))

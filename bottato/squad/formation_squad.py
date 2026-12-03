@@ -190,7 +190,9 @@ class FormationSquad(Squad, GeometryMixin):
             # give it a couple seconds to regroup before checking again
             return False
         if self.units:
-            most_grouped_unit, grouped_units = self.get_most_grouped_unit(self.units, self.bot, 10)
+            squad_size = self.units.amount
+            desired_radius = 10 if squad_size > 20 else 5 if squad_size > 10 else 3
+            most_grouped_unit, grouped_units = self.get_most_grouped_unit(self.units, self.bot, desired_radius)
             if most_grouped_unit:
                 distance_limit = 18 ** 2
                 units_out_of_formation = self.units.filter(lambda u: u.age == 0 and u.tag not in grouped_units.tags and u.distance_to_squared(most_grouped_unit) > distance_limit)

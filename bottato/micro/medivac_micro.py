@@ -37,7 +37,7 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
     # async def _use_ability(self, unit: Unit, target: Point2, health_threshold: float, force_move: bool = False) -> UnitMicroType:
         
     async def _use_ability(self, unit: Unit, target: Point2, force_move: bool = False) -> UnitMicroType:
-        is_harassing = self.bot.time - self.harassing_medivacs.get(unit.tag, 0) < 5
+        is_harassing = unit.tag in BaseUnitMicro.harass_tags
         if not is_harassing and unit.cargo_used > 0 and unit.distance_to_squared(target) < 225 and self.closest_distance_squared(unit, self.bot.enemy_units) > 25:
             unit(AbilityId.UNLOADALLAT, unit)
             return UnitMicroType.USE_ABILITY

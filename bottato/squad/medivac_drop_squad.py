@@ -238,6 +238,9 @@ class MedivacDropSquad(HarassSquad):
         ):
             self.state = DropState.DISBANDING
 
+        if self.state != DropState.DISBANDING:
+            BaseUnitMicro.harass_tags.add(medivac.tag)
+
         if self.state == DropState.LOADING:
             await self._do_loading(medivac)
         elif self.state == DropState.FLYING_TO_EDGE:

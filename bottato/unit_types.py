@@ -643,7 +643,7 @@ class UnitTypes(GeometryMixin):
                     return 10.5 # technically 15 but risk losing vision
                 return 15 # retreat distance for friendly units
             else:
-                lock_state = CycloneLockOnState.AVAILABLE
+                lock_state = CycloneLockOnState.ON_COOLDOWN
                 if attacker.is_mine:
                     lock_state = UnitTypes.cyclone_lockon_states.get(attacker.tag, CycloneLockOnState.AVAILABLE)
                 if lock_state == CycloneLockOnState.LOCKED:

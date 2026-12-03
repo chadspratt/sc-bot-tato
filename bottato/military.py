@@ -22,6 +22,7 @@ from sc2.units import Units
 from bottato.counter_units import CounterUnits
 from bottato.enums import ArmyMode, BuildType, ExpansionSelection, Tactic
 from bottato.log_helper import LogHelper
+from bottato.micro.base_unit_micro import BaseUnitMicro
 from bottato.micro.micro_factory import MicroFactory
 from bottato.mixins import DebugMixin, GeometryMixin, timed, timed_async
 from bottato.squad.bunker import Bunker
@@ -607,6 +608,7 @@ class Military(GeometryMixin, DebugMixin):
                 self.squads.remove(self.medivac_drop)
                 self.medivac_drop_last_disband = self.bot.time
                 self.medivac_drop = None
+                BaseUnitMicro.harass_tags.remove(drop_medivac.tag)
                 LogHelper.add_log("medivac drop squad disbanded")
             else:
                 await self.medivac_drop.harass(self.intel)
