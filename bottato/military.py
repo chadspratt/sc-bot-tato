@@ -682,7 +682,7 @@ class Military(GeometryMixin, DebugMixin):
         if self.tactics.is_active(Tactic.PROXY_BARRACKS):
             self.intel.main_army_staging_location = self.map.enemy_expansion_orders[ExpansionSelection.CLOSEST][2].expansion_position
             LogHelper.add_log(f"squad {self.main_army} staging near proxy barracks")
-        elif BuildType.RUSH in self.intel.enemy_builds_detected and len(self.bot.townhalls) < 3 and len(self.main_army.units) < 16:
+        elif BuildType.RUSH in self.intel.enemy_builds_detected and len(self.bot.townhalls) < 3 and (len(self.main_army.units) < 16 or self.intel.army_ratio < 0.6):
             ramp_depots = self.bot.structures(UnitTypeId.SUPPLYDEPOT).filter(lambda depot: depot.position.manhattan_distance(self.bot.main_base_ramp.top_center) < 5)
             if len(ramp_depots) >= 2:
                 # depots are raised, crowd around ramp to defend

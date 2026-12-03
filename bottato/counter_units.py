@@ -20,7 +20,7 @@ class CounterUnits():
         },
         UnitTypeId.ARCHON: { # 4
             UnitTypeId.THOR: 0.3,
-            UnitTypeId.GHOST: 0.6,
+            UnitTypeId.GHOST: 0.39,
             UnitTypeId.SIEGETANK: 0.2
         },
         UnitTypeId.CARRIER: { # 6
