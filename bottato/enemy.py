@@ -16,6 +16,7 @@ from sc2.units import Units
 
 from bottato.log_helper import LogHelper
 from bottato.map.map import Map
+from bottato.map_specifics import MapSpecifics
 from bottato.mixins import GeometryMixin, timed, timed_async
 from bottato.squad.enemy_squad import EnemySquad
 from bottato.unit_reference_helper import UnitReferenceHelper
@@ -74,6 +75,13 @@ class Enemy(GeometryMixin):
         self.enemies_in_view = new_visible_enemies
 
         self.update_enemy_squads()
+
+    @property
+    def fresh_units(self):
+        extra_destructibles = MapSpecifics.destructibles_to_destroy(self.bot)
+        if extra_destructibles:
+            return self.bot.enemy_units + extra_destructibles
+        return self.bot.enemy_units
 
     @timed
     def update_out_of_view(self):
@@ -699,9 +707,9 @@ class Enemy(GeometryMixin):
                        excluded_types: Set[UnitTypeId]=set(), included_types: Set[UnitTypeId]=set()):
         candidates: Units = Units([], self.bot)
         if include_structures and include_units:
-            candidates = self.bot.enemy_units + self.bot.enemy_structures
+            candidates = self.fresh_units + self.bot.enemy_structures
         elif include_units:
-            candidates = self.bot.enemy_units.copy()
+            candidates = self.fresh_units.copy()
         elif include_structures:
             candidates = self.bot.enemy_structures.copy()
         if include_out_of_view:
@@ -752,6 +760,7 @@ class Enemy(GeometryMixin):
         if near_position:
             nearby_need_detection = [nd for nd in need_detection if cy_distance_to_squared(near_position, nd.position) < 300]
             if nearby_need_detection:
+                LogHelper.add_log(f"near position need detection: {need_detection}")
                 return nearby_need_detection
             return []
         LogHelper.add_log(f"need detection: {need_detection}")

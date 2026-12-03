@@ -199,7 +199,7 @@ class VikingMicro(BaseUnitMicro, GeometryMixin):
             priority_ground_targets = self.bot.all_enemy_units.filter(lambda u: u.type_id in self.types_to_land_and_attack)
             candidates = self.tactics.enemy.in_attack_range(unit, priority_ground_targets, 0)
         if not candidates:
-            enemies = self.bot.enemy_units + self.bot.enemy_structures.of_type(UnitTypes.OFFENSIVE_STRUCTURE_TYPES)
+            enemies = self.tactics.enemy.fresh_units + self.bot.enemy_structures.of_type(UnitTypes.OFFENSIVE_STRUCTURE_TYPES)
             attack_range_buffer = 2 if unit.is_flying else 4
             candidates = self.tactics.enemy.in_attack_range(unit, enemies, attack_range_buffer)
             if not candidates:

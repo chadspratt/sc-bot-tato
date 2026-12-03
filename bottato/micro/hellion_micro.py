@@ -40,7 +40,7 @@ class HellionMicro(BaseUnitMicro, GeometryMixin):
 
         if self.last_targets_update_time != self.bot.time:
             self.last_targets_update_time = self.bot.time
-            self.valid_targets = self.bot.enemy_units.filter(
+            self.valid_targets = self.tactics.enemy.fresh_units.filter(
                 lambda u: self.tactics.enemy.can_be_attacked(u, self.tactics.enemy.get_recent_enemies()) and u.armor < 10 and u.buffs.isdisjoint({BuffId.NEURALPARASITE, BuffId.TAKENDAMAGE})
                 ) + self.bot.enemy_structures
 

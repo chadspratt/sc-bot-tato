@@ -1,7 +1,9 @@
 from typing import List, Tuple
 
 from sc2.bot_ai import BotAI
+from sc2.ids.unit_typeid import UnitTypeId
 from sc2.position import Point2
+from sc2.units import Units
 
 
 class MapSpecifics:
@@ -44,4 +46,10 @@ class MapSpecifics:
             return Point2((115, 122))
         elif bot.game_info.map_name == "Magannatha AIE":
             return Point2((63, 63))
+        return None
+
+    @staticmethod
+    def destructibles_to_destroy(bot: BotAI) -> Units | None:
+        if bot.game_info.map_name == "Magannatha AIE":
+            return bot.destructables(UnitTypeId.XELNAGAHEALINGSHRINE)
         return None

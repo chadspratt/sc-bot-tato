@@ -369,7 +369,7 @@ class BaseUnitMicro(GeometryMixin):
 
         if self.last_targets_update_time != self.bot.time:
             self.last_targets_update_time = self.bot.time
-            self.valid_targets = self.bot.enemy_units.filter(
+            self.valid_targets = self.tactics.enemy.fresh_units.filter(
                 lambda u: self.tactics.enemy.can_be_attacked(u, self.tactics.enemy.get_recent_enemies()) and u.armor < 10 and u.buffs.isdisjoint({BuffId.NEURALPARASITE, BuffId.TAKENDAMAGE})
                 ) + self.bot.enemy_structures
 
@@ -677,7 +677,7 @@ class BaseUnitMicro(GeometryMixin):
         bonus_distance = 0.0 if can_attack else 3.0
         target: Unit | None = self._get_attack_target(unit, targets, bonus_distance, require_in_range_target=can_attack)
         should_retreat = threats_to_avoid.amount > 0 or workers_to_avoid.amount > 0
-        if target is None and can_attack and not should_retreat:
+        if target is None and can_attack and not should_retreat and not force_move:
             target = self._get_attack_target(unit, targets, 7.0)
 
         if can_attack and target:

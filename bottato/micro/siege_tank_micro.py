@@ -244,7 +244,7 @@ class SiegeTankMicro(BaseUnitMicro, GeometryMixin):
         can_attack = unit.weapon_cooldown <= self.time_in_frames_to_attack
         if not can_attack:
             return UnitMicroType.NONE
-        targets = self.tactics.enemy.in_attack_range(unit, self.bot.enemy_units)
+        targets = self.tactics.enemy.in_attack_range(unit, self.tactics.enemy.fresh_units)
         if not targets:
             return UnitMicroType.NONE
         sorted_targets = sorted(targets, key=lambda t: t.health + t.shield, reverse=True)

@@ -104,6 +104,8 @@ class Tactics:
                     4, self.bot.main_base_ramp.top_center
                 ).amount >= 3
             ) or self.bot.time > 240
+        elif tactic == Tactic.HIDDEN_ENEMIES:
+            new_value = previous_value or self.bot.enemy_units.filter(lambda unit: unit.is_cloaked or unit.is_burrowed).amount > 0
         else:
             new_value = previous_value
 
