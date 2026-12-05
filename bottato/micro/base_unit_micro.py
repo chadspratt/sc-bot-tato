@@ -382,6 +382,18 @@ class BaseUnitMicro(GeometryMixin):
         # attack enemy in range
         can_attack = unit.weapon_cooldown <= self.time_in_frames_to_attack
         if can_attack:
+            # prioritize attacking enemies that are in range of sieged tanks
+            # should help with buffering for tanks
+            if unit.type_id in (UnitTypeId.MARINE, UnitTypeId.MARAUDER):
+                nearby_sieged_tanks = self.bot.units(UnitTypeId.SIEGETANKSIEGED)
+                nearby_tanks = self.units_closer_than(unit.position, nearby_sieged_tanks, 6, self.bot) if nearby_sieged_tanks else []
+                if nearby_tanks:
+                    priority_targets = self.members_closer_than(nearby_sieged_tanks, nearby_enemies, 13, self.bot)
+                    if priority_targets:
+                        target = self._get_attack_target(unit, priority_targets)
+                        if target:
+                            unit.attack(target)
+                            return UnitMicroType.ATTACK
             micro_taken = await self._kite(unit, nearby_enemies, force_move=force_move)
             if micro_taken != UnitMicroType.NONE:
                 return micro_taken

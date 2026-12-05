@@ -593,6 +593,14 @@ class Production():
                 # check that all tech requirements are met
                 for requirement in TECH_TREE[unit_type]:
                     no_addon_facility_needed = unit_type in self.add_on_types
+                    if no_addon_facility_needed:
+                        if requirement in previous_types:
+                            continue
+                        existing_structures = self.bot.structures(requirement)
+                        for structure in existing_structures:
+                            if structure.build_progress < 1.0 or not structure.has_add_on:
+                                no_addon_facility_needed = False
+                                break
                     build_order += self.build_order_with_prereqs_recurse(requirement, previous_types, no_addon_facility_needed)
 
             if unit_type in UNIT_TRAINED_FROM:

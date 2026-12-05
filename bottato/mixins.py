@@ -227,8 +227,6 @@ class GeometryMixin:
     
     @staticmethod
     def units_closer_than(unit1: Unit | Point2, units: Units, distance: float, bot: BotAI) -> Units:
-        # warning: don't use with stale units
-        # use enemy.get_units_closer_than if some of the units could be out of vision
         close_units: Units = Units([], bot_object=bot)
         distance_sq = distance * distance
         for unit in units:
@@ -238,13 +236,23 @@ class GeometryMixin:
     
     @staticmethod
     def member_is_closer_than(unit1: Unit | Point2, units: Units | List[Point2 | Unit], distance: float) -> bool:
-        # warning: don't use with stale units
-        # use enemy.get_units_closer_than if some of the units could be out of vision
         distance_sq = distance * distance
         for unit in units:
             if GeometryMixin.distance_squared(unit1, unit) < distance_sq:
                 return True
         return False
+
+    @staticmethod
+    def members_closer_than(units1: Units, units2: Units, distance: float, bot: BotAI) -> Units:
+        # return all members of units2 that are closer than distance to a member of units1
+        distance_sq = distance * distance
+        close_units: Units = Units([], bot_object=bot)
+        for unit2 in units2:
+            for unit1 in units1:
+                if GeometryMixin.distance_squared(unit1, unit2) < distance_sq:
+                    close_units.append(unit2)
+                    break
+        return close_units
 
     @staticmethod
     def closest_unit_to_unit(unit1: Unit | Point2, units: Units) -> Unit:

@@ -189,6 +189,10 @@ class SCVBuildStep(BuildStep):
                     self.set_position(self.geysir.position)
             else:
                 find_new_position = self.position is None or self.is_proxy_barracks() or self.build_not_starting()
+                if self.unit_type_id == UnitTypeId.BUNKER and not find_new_position and self.position is not None:
+                    existing_bunkers = self.bot.structures(UnitTypeId.BUNKER)
+                    if self.member_is_closer_than(self.position, existing_bunkers, 5):
+                        find_new_position = True
                 if find_new_position:
                     self.set_position(await self.find_placement(self.unit_type_id, special_locations, detected_enemy_builds, floating_building_destinations))
 
@@ -445,6 +449,14 @@ class SCVBuildStep(BuildStep):
                 near=candidate,
                 placement_step=retry_count + 1)
             retry_count += 1
+
+        if new_build_position is not None:
+            bunkers = self.bot.structures.of_type(UnitTypeId.BUNKER)
+            closest_bunker = cy_closest_to(new_build_position, bunkers) if bunkers else None
+            if closest_bunker and cy_distance_to(closest_bunker.position, new_build_position) <= 5:
+                # already have a bunker near this position
+                return
+
         return new_build_position
     
     @timed_async

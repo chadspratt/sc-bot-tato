@@ -442,14 +442,14 @@ class BuildOrder():
         return removed
 
     @timed
-    def add_to_build_queue(self, unit_types: List[UnitTypeId | UpgradeId],
+    def add_to_build_queue(self, new_types: List[UnitTypeId | UpgradeId],
                            position: int | None = None,
                            queue: List[BuildStep] | None = None,
                            remove_duplicates: bool = True) -> List[BuildStep]:
         if queue is None:
             queue = self.build_queue
         all_prereqs: List[UnitTypeId | UpgradeId] = []
-        for unit_type in unit_types:
+        for unit_type in new_types:
             if isinstance(unit_type, UpgradeId):
                 continue
             prereqs = self.production.build_order_with_prereqs(unit_type)
@@ -473,7 +473,7 @@ class BuildOrder():
                         self.bot.structures(prereq).amount > 0 and prereq not in additional_production_needed_types:
                     continue
                 all_prereqs.append(prereq)
-        unit_types = all_prereqs + unit_types
+        unit_types = all_prereqs + new_types
         
         if remove_duplicates:
             for build_step in self.started + self.interrupted_queue + queue:
@@ -1264,13 +1264,13 @@ class BuildOrder():
                     LogHelper.add_log(f"skipping {build_step} due to no tech")
                     continue
 
-            percent_affordable = 1.0
+            seconds_till_affordable = 0.0
             added_cost: Cost = Cost(0, 0)
             if not is_scv_build or build_step.unit_being_built is None:
-                percent_affordable = self.percent_affordable(remaining_resources, build_step.cost)
+                seconds_till_affordable = self.seconds_till_affordable(remaining_resources, build_step.cost)
                 added_cost = build_step.cost
                 remaining_resources = remaining_resources - added_cost
-            if percent_affordable < 1.0 or production_readiness < 1.0:
+            if seconds_till_affordable > 0 or production_readiness < 1.0:
                 if only_build_units:
                     # builder_type = build_step.builder_type
                     # if build_step.get_unit_type_id() in self.production.needs_tech_lab:
@@ -1289,7 +1289,7 @@ class BuildOrder():
                     is_proxy_barracks = (build_step.is_unit_type(UnitTypeId.BARRACKS)
                             and self.tactics.is_active(Tactic.PROXY_BARRACKS)
                             and self.bot.time < 200)
-                    if is_proxy_barracks or is_worker_rush_wall or (percent_affordable >= 0.8 and production_readiness == 1.0):
+                    if is_proxy_barracks or is_worker_rush_wall or (seconds_till_affordable < 5 and production_readiness == 1.0):
                         await build_step.position_worker(self.special_locations, detected_enemy_builds, self.floating_building_destinations)
                         # # add to started since the worker controller should start it once there are enough resources
                         # self.started.append(build_queue.pop(execution_index))
@@ -1330,6 +1330,9 @@ class BuildOrder():
                 if self.bot.time > 60:
                     remaining_resources = remaining_resources + added_cost
                 if build_response == BuildResponseCode.NO_LOCATION:
+                    if build_step.get_unit_type_id() == UnitTypeId.BUNKER:
+                        # duplicate bunker, remove from queue
+                        build_queue.pop(execution_index)
                     continue
                 unit_type = build_step.get_unit_type_id()
                 if unit_type:
@@ -1358,14 +1361,23 @@ class BuildOrder():
         return [step for step in self.started if step.has_position_reserved()]
     
     
-    def percent_affordable(self, remaining_resources: Cost, requested_cost: Cost) -> float:
-        mineral_percent = 1.0
-        vespene_percent = 1.0
-        if requested_cost.minerals > 0:
-            mineral_percent = remaining_resources.minerals / requested_cost.minerals
-        if requested_cost.vespene > 0:
-            vespene_percent = remaining_resources.vespene / requested_cost.vespene
-        return min(mineral_percent, vespene_percent)
+    def seconds_till_affordable(self, remaining_resources: Cost, requested_cost: Cost) -> float:
+        # mineral_percent = 1.0
+        # vespene_percent = 1.0
+        # if requested_cost.minerals > 0:
+        #     mineral_percent = remaining_resources.minerals / requested_cost.minerals
+        # if requested_cost.vespene > 0:
+        #     vespene_percent = remaining_resources.vespene / requested_cost.vespene
+
+        minerals_per_second = max(0.1, self.bot.state.score.collection_rate_minerals / 60)
+        vespene_per_second = max(0.1, self.bot.state.score.collection_rate_vespene / 60)
+        mineral_deficit = max(0, requested_cost.minerals - remaining_resources.minerals)
+        vespene_deficit = max(0, requested_cost.vespene - remaining_resources.vespene)
+        mineral_seconds = mineral_deficit / minerals_per_second
+        vespene_seconds = vespene_deficit / vespene_per_second
+
+        # return min(mineral_percent, vespene_percent)
+        return max(mineral_seconds, vespene_seconds)
     
     def mark_position_invalid_by_worker_tag(self, worker_tag: int) -> None:
         for idx, build_step in enumerate(self.started):

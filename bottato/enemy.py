@@ -229,7 +229,7 @@ class Enemy(GeometryMixin):
 
     @timed
     def get_predicted_position(self, unit: Unit, seconds_ahead: float) -> Point2:
-        if unit.type_id in (UnitTypeId.COLLAPSIBLEROCKTOWERDEBRIS,):
+        if unit.owner_id not in (1,2):
             return unit.position
         if unit.age > 0 and unit not in self.enemies_out_of_view:
             return unit.position

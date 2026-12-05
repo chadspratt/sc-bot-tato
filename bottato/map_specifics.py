@@ -51,5 +51,10 @@ class MapSpecifics:
     @staticmethod
     def destructibles_to_destroy(bot: BotAI) -> Units | None:
         if bot.game_info.map_name == "Magannatha AIE":
-            return bot.destructables(UnitTypeId.XELNAGAHEALINGSHRINE)
+            if bot.townhalls.amount >= 6:
+                towers = bot.watchtowers
+                rocks = bot.destructables(UnitTypeId.COLLAPSIBLETERRANTOWERDEBRIS)
+                if towers:
+                    rocks.extend(bot.destructables.in_distance_of_group(towers, 10))
+                return rocks
         return None
