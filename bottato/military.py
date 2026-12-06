@@ -283,7 +283,7 @@ class Military(GeometryMixin, DebugMixin):
                 self.squads.remove(squad)
 
         army_count = self.main_army.units.amount
-        if army_count < 5 or self.bot.townhalls.amount < 2:
+        if (army_count < 5 or self.bot.townhalls.amount < 2) and not self.tactics.is_active(Tactic.PROXY_BARRACKS):
             ramp_barracks = self.bot.structures(UnitTypeId.BARRACKS).filter(lambda b: cy_distance_to_squared(b.position, self.bot.main_base_ramp.top_center) < 25)
             if ramp_barracks:
                 LogHelper.add_log(f"squad {self.main_army.name} staging behind ramp barracks")
@@ -680,7 +680,10 @@ class Military(GeometryMixin, DebugMixin):
         enemy_position = newest_enemy_base if newest_enemy_base else self.bot.enemy_start_locations[0]
         bunker_staging_location: Point2 | None = None
         if self.tactics.is_active(Tactic.PROXY_BARRACKS):
-            self.intel.main_army_staging_location = self.map.enemy_expansion_orders[ExpansionSelection.CLOSEST][2].expansion_position
+            if self.tactics.proxy_barracks:
+                self.intel.main_army_staging_location = self.tactics.proxy_barracks.position
+            else:
+                self.intel.main_army_staging_location = self.map.enemy_expansion_orders[ExpansionSelection.CLOSEST][2].expansion_position
             LogHelper.add_log(f"squad {self.main_army} staging near proxy barracks")
         elif BuildType.RUSH in self.intel.enemy_builds_detected and len(self.bot.townhalls) < 3 and (len(self.main_army.units) < 16 or self.intel.army_ratio < 0.6):
             ramp_depots = self.bot.structures(UnitTypeId.SUPPLYDEPOT).filter(lambda depot: depot.position.manhattan_distance(self.bot.main_base_ramp.top_center) < 5)
