@@ -198,7 +198,7 @@ class Military(GeometryMixin, DebugMixin):
         else:
             self.tactics.army_mode = ArmyMode.STAGING
         if self.tactics.army_mode != previous_mode:
-            LogHelper.add_log(f"army mode changed from {previous_mode} to {self.tactics.army_mode}\narmy ratio/required {self.intel.army_ratio:.2f}/{required_ratio_for_offense:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}, enemies in base {self.enemies_in_base.amount}")
+            LogHelper.add_log(f"army mode changed from {previous_mode} to {self.tactics.army_mode}\narmy ratio/required {self.intel.army_ratio:.2f}/{required_ratio_for_offense:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}, enemies in base {enemies_in_base.amount}")
     
         self.status_message = f"m{self.bot.minerals}, g{self.bot.vespene}, s{self.bot.supply_used}/{self.bot.supply_cap}, army ratio {self.intel.army_ratio:.2f}, avg enemy age {self.intel.avg_enemy_age:.2f}\nbigger: {army_is_big_enough}, grouped: {army_is_grouped}\nattacking: {mount_offense}\ndefending: {enemies_in_base.exists}"
         self.bot.client.debug_text_screen(self.status_message, (0.01, 0.01))
@@ -207,8 +207,8 @@ class Military(GeometryMixin, DebugMixin):
         if bunkers:
             forward_bunker: Unit = self.map.get_closest_unit_by_path(bunkers, self.bot.enemy_start_locations[0])
             # Reapers jump cliffs and bypass bunkers — marines should chase them instead
-            reapers_in_base = self.enemies_in_base and any(
-                e.type_id == UnitTypeId.REAPER for e in self.enemies_in_base
+            reapers_in_base = enemies_in_base and any(
+                e.type_id == UnitTypeId.REAPER for e in enemies_in_base
             )
             for bunker in self.bunkers:
                 if not bunker.structure:
@@ -217,7 +217,7 @@ class Military(GeometryMixin, DebugMixin):
                 if self.bot.time < 600:
                     is_closest = bunker.structure.tag == forward_bunker.tag
                     keep_occupied=(not mount_offense and is_closest and not reapers_in_base)
-                await self.manage_bunker(bunker, self.enemies_in_base, keep_occupied=keep_occupied)
+                await self.manage_bunker(bunker, enemies_in_base, keep_occupied=keep_occupied)
 
         if self.main_army.units:
             self.main_army.draw_debug_box()
@@ -243,36 +243,36 @@ class Military(GeometryMixin, DebugMixin):
             else:
                 await self.move_army_to_staging_location()
 
-    @timed_async
-    async def get_enemies_in_base(self) -> Units:
-        enemies_in_base = Units([], self.bot)
-        base_structures = self.bot.structures.filter(lambda unit: unit.type_id != UnitTypeId.AUTOTURRET and unit != self.tactics.proxy_barracks)
-        if self.bot.enemy_race in (Race.Zerg, Race.Random):
-            nydus_canals = self.bot.enemy_structures.of_type(UnitTypeId.NYDUSCANAL)
-            nydus_canals = cy_sorted_by_distance_to(nydus_canals, self.bot.start_location)
-            if nydus_canals and self.closest_distance_squared(nydus_canals[0], base_structures) < 625 and self.main_army.units:
-                LogHelper.add_log(f"attacking nydus canals in base: {nydus_canals}")
-                # put massive priority on killing nydus canals near base
-                if self.main_army.position._distance_squared(nydus_canals[0].position) > 225:
-                    await self.main_army.move(nydus_canals[0].position, force_move=True)
-                else:
-                    await self.main_army.move(nydus_canals[0].position)
-                return Units(nydus_canals, self.bot)
+    # @timed_async
+    # async def get_enemies_in_base(self) -> Units:
+    #     enemies_in_base = Units([], self.bot)
+    #     base_structures = self.bot.structures.filter(lambda unit: unit.type_id != UnitTypeId.AUTOTURRET and unit != self.tactics.proxy_barracks)
+    #     if self.bot.enemy_race in (Race.Zerg, Race.Random):
+    #         nydus_canals = self.bot.enemy_structures.of_type(UnitTypeId.NYDUSCANAL)
+    #         nydus_canals = cy_sorted_by_distance_to(nydus_canals, self.bot.start_location)
+    #         if nydus_canals and self.closest_distance_squared(nydus_canals[0], base_structures) < 625 and self.main_army.units:
+    #             LogHelper.add_log(f"attacking nydus canals in base: {nydus_canals}")
+    #             # put massive priority on killing nydus canals near base
+    #             if self.main_army.position._distance_squared(nydus_canals[0].position) > 225:
+    #                 await self.main_army.move(nydus_canals[0].position, force_move=True)
+    #             else:
+    #                 await self.main_army.move(nydus_canals[0].position)
+    #             return Units(nydus_canals, self.bot)
         
-        enemy_units = self.bot.enemy_units
-        if self.main_army.units.amount < 3:
-            enemy_units = enemy_units.exclude_type(UnitTypes.NON_THREATS)
+    #     enemy_units = self.bot.enemy_units
+    #     if self.main_army.units.amount < 3:
+    #         enemy_units = enemy_units.exclude_type(UnitTypes.NON_THREATS)
 
-        enemies_in_base.extend(enemy_units.filter(lambda unit: self.closest_distance_squared(unit, base_structures) < 625))
-        enemies_in_base.extend(enemy_units.filter(lambda unit: self.intel.main_army_staging_location._distance_squared(unit.position) < 625))
-        out_of_view_in_base = []
-        for enemy in self.enemy.recent_out_of_view():
-            if self.closest_distance_squared(self.enemy.predicted_positions[enemy.tag], base_structures) < 625:
-                out_of_view_in_base.append(enemy)
-        enemies_in_base.extend(out_of_view_in_base)
+    #     enemies_in_base.extend(enemy_units.filter(lambda unit: self.closest_distance_squared(unit, base_structures) < 625))
+    #     enemies_in_base.extend(enemy_units.filter(lambda unit: self.intel.main_army_staging_location._distance_squared(unit.position) < 625))
+    #     out_of_view_in_base = []
+    #     for enemy in self.enemy.recent_out_of_view():
+    #         if self.closest_distance_squared(self.enemy.predicted_positions[enemy.tag], base_structures) < 625:
+    #             out_of_view_in_base.append(enemy)
+    #     enemies_in_base.extend(out_of_view_in_base)
 
-        logger.debug(f"enemies in base {enemies_in_base}")
-        return enemies_in_base
+    #     logger.debug(f"enemies in base {enemies_in_base}")
+    #     return enemies_in_base
 
     @timed_async
     async def defend_base(self, enemy_squads: List[Tuple[float, Squad]]) -> int:
@@ -368,66 +368,66 @@ class Military(GeometryMixin, DebugMixin):
 
         return counter_squad
 
-    @timed_async
-    async def counter_enemies_in_base(self) -> tuple[bool, Dict[int, FormationSquad]]:
-        defend_with_main_army = False
-        countered_enemies: Dict[int, FormationSquad] = {}
-        # clear existing defense squads
-        for squad in list(self.squads):
-            if squad.name.startswith("defense"):
-                self.transfer_all(squad, self.main_army)
-                self.squads.remove(squad)
+    # @timed_async
+    # async def counter_enemies_in_base(self) -> tuple[bool, Dict[int, FormationSquad]]:
+    #     defend_with_main_army = False
+    #     countered_enemies: Dict[int, FormationSquad] = {}
+    #     # clear existing defense squads
+    #     for squad in list(self.squads):
+    #         if squad.name.startswith("defense"):
+    #             self.transfer_all(squad, self.main_army)
+    #             self.squads.remove(squad)
 
-        defense_squad_count = 0
+    #     defense_squad_count = 0
 
-        stay_in_base = self.bot.time < 300 and self.bot.units((UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED)).amount == 0
-        if stay_in_base:
-            # until we get a tank, don't engage ground enemies outside the main until they reach the ramp
-            main_base_height = self.bot.get_terrain_height(self.bot.start_location)
-            self.enemies_in_base = self.enemies_in_base.filter(lambda e: e.is_flying or abs(self.bot.get_terrain_height(e) - main_base_height) < 1 and cy_distance_to_squared(e.position, self.bot.main_base_ramp.top_center) < 9)
+    #     stay_in_base = self.bot.time < 300 and self.bot.units((UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED)).amount == 0
+    #     if stay_in_base:
+    #         # until we get a tank, don't engage ground enemies outside the main until they reach the ramp
+    #         main_base_height = self.bot.get_terrain_height(self.bot.start_location)
+    #         self.enemies_in_base = self.enemies_in_base.filter(lambda e: e.is_flying or abs(self.bot.get_terrain_height(e) - main_base_height) < 1 and cy_distance_to_squared(e.position, self.bot.main_base_ramp.top_center) < 9)
 
-        # assign squads to counter enemies that are alone or in small groups
-        for enemy in self.enemies_in_base:
-            if BuildType.RUSH in self.intel.enemy_builds_detected and len(self.main_army.units) < 10:
-                # don't send out units if getting rushed and army is small
-                defend_with_main_army = True
-                break
-            elif defend_with_main_army:
-                break
+    #     # assign squads to counter enemies that are alone or in small groups
+    #     for enemy in self.enemies_in_base:
+    #         if BuildType.RUSH in self.intel.enemy_builds_detected and len(self.main_army.units) < 10:
+    #             # don't send out units if getting rushed and army is small
+    #             defend_with_main_army = True
+    #             break
+    #         elif defend_with_main_army:
+    #             break
 
-            if enemy.tag in countered_enemies:
-                continue
+    #         if enemy.tag in countered_enemies:
+    #             continue
 
-            enemy_group = [e for e in self.enemies_in_base
-                            if e.tag not in countered_enemies
-                            and (enemy.tag == e.tag or self.distance(enemy, e) < 8)]
-            nonthreats_excluded = [e for e in enemy_group if e.type_id not in UnitTypes.NON_THREATS]
+    #         enemy_group = [e for e in self.enemies_in_base
+    #                         if e.tag not in countered_enemies
+    #                         and (enemy.tag == e.tag or self.distance(enemy, e) < 8)]
+    #         nonthreats_excluded = [e for e in enemy_group if e.type_id not in UnitTypes.NON_THREATS]
 
-            defense_squad = FormationSquad(self.bot, self.enemy, self.map, name=f"defense{defense_squad_count}")
-            defense_squad_count += 1
+    #         defense_squad = FormationSquad(self.bot, self.enemy, self.map, name=f"defense{defense_squad_count}")
+    #         defense_squad_count += 1
 
-            desired_counters = CounterUnits.get_counter_list(Units(enemy_group, self.bot))
-            if not desired_counters:
-                continue
-            for unit_type in desired_counters:
-                available_units = self.main_army.units.of_type(unit_type).filter(lambda u: u.health_percentage > 0.4)
-                if available_units:
-                    self.transfer(self.closest_unit_to_unit(enemy, available_units), self.main_army, defense_squad)
-                else:
-                    # a full composition was not assigned, disband the squad and defend with main army
-                    self.transfer_all(defense_squad, self.main_army)
-                    if len(nonthreats_excluded) > 0:
-                        # respond to overlords but don't dedicate entire army
-                        defend_with_main_army = True
-                    break
-            else:
-                # a full composition was assigned
-                for e in enemy_group:
-                    countered_enemies[e.tag] = defense_squad
-                await defense_squad.move(self.enemy.predicted_positions[enemy.tag])
-                LogHelper.add_log(f"defending against {enemy_group} at {enemy.position} with {defense_squad}")
-                break
-        return defend_with_main_army, countered_enemies
+    #         desired_counters = CounterUnits.get_counter_list(Units(enemy_group, self.bot))
+    #         if not desired_counters:
+    #             continue
+    #         for unit_type in desired_counters:
+    #             available_units = self.main_army.units.of_type(unit_type).filter(lambda u: u.health_percentage > 0.4)
+    #             if available_units:
+    #                 self.transfer(self.closest_unit_to_unit(enemy, available_units), self.main_army, defense_squad)
+    #             else:
+    #                 # a full composition was not assigned, disband the squad and defend with main army
+    #                 self.transfer_all(defense_squad, self.main_army)
+    #                 if len(nonthreats_excluded) > 0:
+    #                     # respond to overlords but don't dedicate entire army
+    #                     defend_with_main_army = True
+    #                 break
+    #         else:
+    #             # a full composition was assigned
+    #             for e in enemy_group:
+    #                 countered_enemies[e.tag] = defense_squad
+    #             await defense_squad.move(self.enemy.predicted_positions[enemy.tag])
+    #             LogHelper.add_log(f"defending against {enemy_group} at {enemy.position} with {defense_squad}")
+    #             break
+    #     return defend_with_main_army, countered_enemies
 
     @timed_async
     async def manage_bunker(self, bunker: Bunker, enemies_in_base: Units, keep_occupied: bool = False):
