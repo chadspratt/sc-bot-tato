@@ -120,9 +120,7 @@ class Military(GeometryMixin, DebugMixin):
                 enemy_squads_with_distance.append((cy_distance_to_squared(squad_position, closest_base.position), s))
             enemy_squads_with_distance.sort(key=lambda s: s[0])
 
-        countered_squad_count = await self.defend_base(enemy_squads_with_distance)
-        countered_squads = enemy_squads_with_distance[:countered_squad_count]
-        uncountered_squads = enemy_squads_with_distance[countered_squad_count:]
+        countered_squads, uncountered_squads = await self.defend_base(enemy_squads_with_distance)
         enemies_in_base = Units([], self.bot)
         enemies_outside_base = Units([], self.bot)
         for _, squad in countered_squads:
@@ -275,7 +273,9 @@ class Military(GeometryMixin, DebugMixin):
     #     return enemies_in_base
 
     @timed_async
-    async def defend_base(self, enemy_squads: List[Tuple[float, Squad]]) -> int:
+    async def defend_base(self, enemy_squads: List[Tuple[float, Squad]]) -> Tuple[List[Tuple[float, Squad]], List[Tuple[float, Squad]]]:
+        countered_enemy_squads: List[Tuple[float, Squad]] = []
+        uncountered_enemy_squads: List[Tuple[float, Squad]] = []
         # clear existing squads
         for squad in list(self.squads):
             if squad.name.startswith("defense") or squad.name.startswith("offense"):
@@ -289,7 +289,7 @@ class Military(GeometryMixin, DebugMixin):
                 LogHelper.add_log(f"squad {self.main_army.name} staging behind ramp barracks")
                 behind_barracks_position = cy_towards(ramp_barracks.first.position, self.bot.main_base_ramp.top_center, -1)
                 await self.main_army.move(Point2(behind_barracks_position), force_move=army_count < 5)
-                return 0
+                return countered_enemy_squads, enemy_squads
 
         stay_in_base = self.bot.time < 300 and self.bot.units((UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED)).amount == 0
 
@@ -315,13 +315,15 @@ class Military(GeometryMixin, DebugMixin):
 
             defense_squad = self.fill_counter_squad(enemies, f"defense{defense_squad_count}")
             if defense_squad is None:
+                uncountered_enemy_squads.append((distance, enemy_squad))
                 continue
+            countered_enemy_squads.append((distance, enemy_squad))
             defense_squad_count += 1
 
             await defense_squad.move(enemies[0].position)
             LogHelper.add_log(f"defending against {enemy_squad} at {enemies[0].position} with {defense_squad}")
 
-        return defense_squad_count
+        return countered_enemy_squads, uncountered_enemy_squads
 
     def fill_counter_squad(self, enemies: Units, squad_name: str) -> FormationSquad | None:
         enemy_counts = UnitTypes.count_units_by_type(enemies)
@@ -366,7 +368,8 @@ class Military(GeometryMixin, DebugMixin):
                 else:
                     break
 
-        return counter_squad
+        if counter_squad.units.amount > 0:
+            return counter_squad
 
     # @timed_async
     # async def counter_enemies_in_base(self) -> tuple[bool, Dict[int, FormationSquad]]:
