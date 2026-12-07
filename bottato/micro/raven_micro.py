@@ -46,7 +46,8 @@ class RavenMicro(BaseUnitMicro, GeometryMixin):
                                     UnitTypeId.SCV, UnitTypeId.MULE, UnitTypeId.DRONE, UnitTypeId.PROBE,
                                     UnitTypeId.OVERLORD, UnitTypeId.OVERSEER, UnitTypeId.OVERLORDTRANSPORT,
                                     UnitTypeId.EGG, UnitTypeId.LARVA,
-                                    UnitTypeId.ZERGLING, UnitTypeId.BROODLING, UnitTypeId.ZEALOT]
+                                    UnitTypeId.ZERGLING, UnitTypeId.BROODLING, UnitTypeId.BANELING,
+                                    UnitTypeId.ZEALOT]
 
     interference_matrix_targets = [
         UnitTypeId.BATTLECRUISER,

@@ -52,7 +52,7 @@ class BansheeMicro(BaseUnitMicro, GeometryMixin):
                 BansheeMicro.last_cloak_time[unit.tag] = self.bot.time
                 return UnitMicroType.USE_ABILITY
         else:
-            nearby_threats = self.tactics.enemy.threats_to(unit, threats, 10)
+            nearby_threats = self.tactics.enemy.threats_to(unit, threats, 10, ignore_can_be_attacked=True)
             decloak_time: float = BansheeMicro.last_decloak_time[unit.tag]
             if nearby_threats.exists:
                 if decloak_time > 0:
