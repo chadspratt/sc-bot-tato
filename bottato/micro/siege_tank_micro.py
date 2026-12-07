@@ -103,16 +103,17 @@ class SiegeTankMicro(BaseUnitMicro, GeometryMixin):
             return UnitMicroType.NONE
         
         enemy_distance_sq = None
-        if unit.tag in BaseUnitMicro.tanks_being_retreated_to:
-            enemy_distance_sq = BaseUnitMicro.tanks_being_retreated_to[unit.tag]
-        elif unit.tag in BaseUnitMicro.tanks_being_retreated_to_prev_frame:
-            enemy_distance_sq = BaseUnitMicro.tanks_being_retreated_to_prev_frame[unit.tag]
-        if enemy_distance_sq:
-            if is_sieged:
-                return UnitMicroType.NONE
-            if enemy_distance_sq < 400:
-                self.siege(unit)
-                return UnitMicroType.USE_ABILITY
+        if self.tactics.army_mode == ArmyMode.ATTACKING:
+            if unit.tag in BaseUnitMicro.tanks_being_retreated_to:
+                enemy_distance_sq = BaseUnitMicro.tanks_being_retreated_to[unit.tag]
+            elif unit.tag in BaseUnitMicro.tanks_being_retreated_to_prev_frame:
+                enemy_distance_sq = BaseUnitMicro.tanks_being_retreated_to_prev_frame[unit.tag]
+            if enemy_distance_sq:
+                if is_sieged:
+                    return UnitMicroType.NONE
+                if enemy_distance_sq < 400:
+                    self.siege(unit)
+                    return UnitMicroType.USE_ABILITY
 
         # siege tanks near main base early game
         natural_in_place = self.bot.townhalls.filter(lambda t: not t.is_flying).closer_than(5, self.tactics.map.natural_position).exists

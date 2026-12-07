@@ -52,6 +52,8 @@ class UpgradeBuildStep(BuildStep):
     def is_upgrade_type(self, upgrade_id: UpgradeId) -> bool:
         return self.upgrade_id == upgrade_id or upgrade_id == UpgradeId.SUNDERINGIMPACT and self.upgrade_id == UpgradeId.INTERFERENCEMATRIX
     
+    def get_upgrade_type_id(self) -> UpgradeId:
+        return self.upgrade_id
 
     def get_readiness_to_build(self) -> float:
         facility_readiness: float = 0.0

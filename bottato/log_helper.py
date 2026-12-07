@@ -6,7 +6,11 @@ from typing import Any, Dict, List
 from sc2.bot_ai import BotAI
 from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId
+from sc2.ids.upgrade_id import UpgradeId
 from sc2.unit import Unit
+
+from bottato.enums import BuildResponseCode
+from bottato.mixins import timed
 
 # Try to import pymysql - it will be available in local testing, not on server
 try:
@@ -91,7 +95,6 @@ class LogHelper:
         """Update the match duration in the database if we're in testing mode."""
         LogHelper.add_log(message)
         if LogHelper.test_match_id is None:
-            LogHelper.add_log("no test match id, skipping db logging")
             return
         # if message not in LogHelper.db_messages:
         LogHelper.db_messages.append(message)
@@ -134,40 +137,6 @@ class LogHelper:
         conn.close()
 
     @staticmethod
-    def log_scouting_to_sqlite(timestamp: float, data: Dict[UnitTypeId, int]):
-        if LogHelper.enemy_race is None:
-            return
-
-        # filter data to whitelist of types to log
-        types_to_log = LogHelper.scouting_row_order[LogHelper.enemy_race]
-        submitted_types = [key for key in data]
-        for type_to_check in submitted_types:
-            if type_to_check not in types_to_log:
-                del data[type_to_check]
-
-        if len(data) == 0:
-            return
-
-        conn = LogHelper.get_sqlite_connection()
-        if LogHelper.init_sqlite_table("scouting", conn, LogHelper.enemy_race):
-            table = "scouting_" + LogHelper.enemy_race.name.lower()
-            cursor = conn.cursor()
-            columns = 'game_timestamp, ' + ', '.join([key.name.lower() for key in data.keys()])
-            placeholders = ', '.join('?' for _ in data)
-            base_query = f'''
-                INSERT INTO {table} ({columns})
-                VALUES (?, {placeholders})
-            '''
-            try:
-                cursor.execute(base_query, (timestamp, *data.values()))
-            except:
-                LogHelper.add_log(f"error executing query {base_query}")
-            conn.commit()
-            # LogHelper.add_log("logged to sqlite")
-            LogHelper.last_scouting_log = timestamp
-        conn.close()
-
-    @staticmethod
     def get_sqlite_connection():
         conn = None
         try:
@@ -190,14 +159,18 @@ class LogHelper:
 
     initialized_tables: set[str] = set()
     @staticmethod
-    def init_sqlite_table(table: str, conn: sqlite3.Connection, race: Race) -> bool:
+    def init_sqlite_table(table: str, conn: sqlite3.Connection) -> bool:
         if table in LogHelper.initialized_tables:
             return True
         if table == "scouting":
-            LogHelper.initialize_scouting_table(conn, race)
+            if LogHelper.enemy_race is None:
+                return False
+            LogHelper.initialize_scouting_table(conn, LogHelper.enemy_race)
             return True
         if table == "banshee_harass":
             LogHelper.initialize_banshee_harass_table(conn)
+        if table == "build_order":
+            LogHelper.initialize_build_order_table(conn)
         return False
 
     @staticmethod
@@ -220,6 +193,40 @@ class LogHelper:
         LogHelper.initialized_tables.add("scouting")
 
     @staticmethod
+    def log_scouting_to_sqlite(timestamp: float, data: Dict[UnitTypeId, int]):
+        if LogHelper.enemy_race is None:
+            return
+
+        # filter data to whitelist of types to log
+        types_to_log = LogHelper.scouting_row_order[LogHelper.enemy_race]
+        submitted_types = [key for key in data]
+        for type_to_check in submitted_types:
+            if type_to_check not in types_to_log:
+                del data[type_to_check]
+
+        if len(data) == 0:
+            return
+
+        conn = LogHelper.get_sqlite_connection()
+        if LogHelper.init_sqlite_table("scouting", conn):
+            table = "scouting_" + LogHelper.enemy_race.name.lower()
+            cursor = conn.cursor()
+            columns = 'game_timestamp, ' + ', '.join([key.name.lower() for key in data.keys()])
+            placeholders = ', '.join('?' for _ in data)
+            base_query = f'''
+                INSERT INTO {table} ({columns})
+                VALUES (?, {placeholders})
+            '''
+            try:
+                cursor.execute(base_query, (timestamp, *data.values()))
+            except:
+                LogHelper.add_log(f"error executing query {base_query}")
+            conn.commit()
+            # LogHelper.add_log("logged to sqlite")
+            LogHelper.last_scouting_log = timestamp
+        conn.close()
+
+    @staticmethod
     def initialize_banshee_harass_table(conn: sqlite3.Connection):
         cursor = conn.cursor()
         LogHelper.add_log(f"initializing sqlite table banshee_harass")
@@ -234,7 +241,69 @@ class LogHelper:
                 unit_id INTEGER
             )
         ''')
-        LogHelper.initialized_tables.add("scouting")
+        LogHelper.initialized_tables.add("banshee_harass")
+
+    @staticmethod
+    def initialize_build_order_table(conn: sqlite3.Connection):
+        cursor = conn.cursor()
+        LogHelper.add_log(f"initializing sqlite table build_order")
+        cursor.execute(f'''
+            DROP TABLE IF EXISTS build_order
+        ''')
+        cursor.execute(f'''
+            CREATE TABLE build_order (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                match_id INTEGER DEFAULT 0,
+                game_timestamp REAL,
+                unit_type TEXT,
+                build_attempted INTEGER,
+                build_skipped INTEGER
+            )
+        ''')
+        cursor.execute(f'''
+            DROP TABLE IF EXISTS build_order_response
+        ''')
+        cursor.execute(f'''
+            CREATE TABLE build_order_response (
+                id INTEGER,
+                value TEXT
+            )
+        ''')
+        responses = [(e.value,e.name) for e in BuildResponseCode]
+        cursor.executemany("INSERT INTO build_order_response (id, value) VALUES (?,?)", responses)
+        conn.commit()
+        LogHelper.initialized_tables.add("build_order")
+
+    queued_build_logs = []
+    @staticmethod
+    @timed
+    def log_build(unit_type: UnitTypeId | UpgradeId,
+                  build_attempted: BuildResponseCode | None = None,
+                  build_skipped: BuildResponseCode | None = None):
+        if build_attempted is None:
+            build_attempted = BuildResponseCode.NULL
+        if build_skipped is None:
+            build_skipped = BuildResponseCode.NULL
+        LogHelper.queued_build_logs.append((LogHelper.bot.time, unit_type.name, build_attempted.value, build_skipped.value))
+        if len(LogHelper.queued_build_logs) >= 100:
+            LogHelper.batch_insert_build_logs()
+
+    @staticmethod
+    def batch_insert_build_logs():
+        conn = LogHelper.get_sqlite_connection()
+        if LogHelper.init_sqlite_table("build_order", conn):
+            cursor = conn.cursor()
+            base_query = f'''
+                INSERT INTO build_order (game_timestamp, unit_type, build_attempted, build_skipped)
+                VALUES (?, ?, ?, ?)
+            '''
+            try:
+                cursor.executemany(base_query, LogHelper.queued_build_logs)
+                LogHelper.queued_build_logs.clear()
+            except:
+                LogHelper.add_log(f"error executing query {base_query}")
+            conn.commit()
+        conn.close()
 
     scouting_row_order: Dict[Race, List[UnitTypeId]] = {
         Race.Protoss: [

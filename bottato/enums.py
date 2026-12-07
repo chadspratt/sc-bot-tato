@@ -2,16 +2,24 @@ import enum
 
 
 class BuildResponseCode(enum.Enum):
-    SUCCESS = 0
-    FAILED = 1
-    NO_BUILDER = 2
-    NO_FACILITY = 3
-    NO_TECH = 4
-    NO_LOCATION = 5
-    NO_RESOURCES = 6
-    NO_SUPPLY = 7
-    QUEUE_EMPTY = 8
-    TOO_CLOSE_TO_ENEMY = 9
+    NULL = 0
+    SUCCESS = 1
+    FAILED = 2
+    NO_BUILDER = 3
+    NO_FACILITY = 4
+    NO_TECH = 5
+    NO_LOCATION = 6
+    NO_RESOURCES = 7
+    NO_SUPPLY = 8
+    QUEUE_EMPTY = 9
+    TOO_CLOSE_TO_ENEMY = 10
+    ONLY_BUILD_UNITS = 11
+    RECENT_CANCEL = 12
+    FAILED_TYPE = 13
+    NEED_WALL = 14
+    WORKER_RUSH = 15
+    NEED_DEPOT_OR_BARRACKS = 16
+    NEED_MARINES = 17
     
 class UnitAttribute(enum.Enum):
     """

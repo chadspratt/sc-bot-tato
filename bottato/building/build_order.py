@@ -1185,9 +1185,8 @@ class BuildOrder():
                 execution_index -= 1
                 LogHelper.add_log(f"Removed completed build step {build_step} from queue")
                 continue
-            if not is_upgrade_build and build_step.get_unit_type_id() in failed_types:
-                LogHelper.add_log(f"skipping failed type {build_step.get_unit_type_id()}")
-                continue
+            if not is_upgrade_build and build_step.get_type() in failed_types:
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.FAILED_TYPE)
             if worker_rush_active:
                 enemy_threats = self.bot.enemy_units.filter(lambda e: e.type_id in UnitTypes.WORKER_TYPES or e.type_id not in UnitTypes.NON_THREATS)
                 wall_is_built = self.tactics.is_active(Tactic.WALL_IS_BUILT)
@@ -1198,13 +1197,13 @@ class BuildOrder():
                         and not wall_is_built:
                     # save money for wall
                     if self.bot.time < 60:
-                        LogHelper.add_log(f"skipping {build_step} to pay for wall")
+                        LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NEED_WALL)
                         continue
                     # during worker rush, don't build if enemies nearby unless repositioned to natural
                     closest_enemy = cy_closest_to(self.bot.townhalls.first.position, enemy_threats)
                     closest_enemy_distance = cy_distance_to(self.bot.townhalls.first.position, closest_enemy.position)
                     if closest_enemy_distance < 25 and cy_distance_to(self.bot.townhalls.first.position, self.map.natural_position) > 1:
-                        LogHelper.add_log(f"skipping {build_step} due to nearby worker rush")
+                        LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.WORKER_RUSH)
                         continue
                 if is_scv_build and not wall_is_built:
                     # during rush only build one barracks when ramp is secured and enemy is far enough away
@@ -1215,17 +1214,17 @@ class BuildOrder():
                         allow_build = not have_barracks and build_step.is_unit_type(UnitTypeId.BARRACKS) \
                             or not have_depots and build_step.is_unit_type(UnitTypeId.SUPPLYDEPOT)
                         if not allow_build:
-                            LogHelper.add_log(f"skipping {build_step} due to needing depots or barracks")
+                            LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NEED_DEPOT_OR_BARRACKS)
                             continue
                     else:
                         # don't resume builds until full wall is started to avoid reassigning the worker back to the barracks
                         continue
                 else:
                     if self.bot.units.exclude_type(UnitTypeId.SCV).amount < 3 and self.bot.minerals < 100 and not build_step.is_unit_type(UnitTypeId.MARINE) and not (is_scv_build and build_step.unit_being_built is not None):
-                        LogHelper.add_log(f"skipping {build_step} due to save minerals for marines")
+                        LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NEED_MARINES)
                         continue
             if self.bot.supply_left < build_step.supply_cost and build_step.supply_cost > 0:
-                LogHelper.add_log(f"skipping {build_step} due to no supply")
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_SUPPLY)
                 if not allow_skip:
                     remaining_resources.minerals = 0
                     break
@@ -1238,11 +1237,11 @@ class BuildOrder():
                         or build_step.is_unit_type(UnitTypeId.SUPPLYDEPOT)
                         or build_step.is_unit_type(UnitTypeId.BUNKER) and allow_non_production
                         or build_step.is_unit_production_facility()):
-                    LogHelper.add_log(f"skipping {build_step} due to only_build_units")
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.ONLY_BUILD_UNITS)
                     continue
             time_since_last_cancel = self.bot.time - build_step.last_cancel_time
             if time_since_last_cancel < 10:
-                LogHelper.add_log(f"skipping {build_step} due to recent cancel {time_since_last_cancel:.1f}s ago")
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.RECENT_CANCEL)
                 continue
             
             production_readiness = build_step.get_readiness_to_build()
@@ -1252,7 +1251,7 @@ class BuildOrder():
                     if not allow_skip:
                         remaining_resources.minerals = 0
                         break
-                    LogHelper.add_log(f"skipping {build_step} due to no facility")
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_FACILITY)
                     continue
                 else:
                     # scv build step
@@ -1261,7 +1260,7 @@ class BuildOrder():
                         break
                     # skip if missing tech
                     failed_types.append(build_step.get_unit_type_id())
-                    LogHelper.add_log(f"skipping {build_step} due to no tech")
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_TECH)
                     continue
 
             seconds_till_affordable = 0.0
@@ -1279,7 +1278,7 @@ class BuildOrder():
                     if is_scv_build:
                         building_was_skipped = True
                     remaining_resources = remaining_resources + added_cost
-                    LogHelper.add_log(f"skipping {build_step} due to insufficient resources")
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_RESOURCES)
                     continue
                 if remaining_resources.vespene < 0 and build_step.cost.vespene > 0:
                     # don't reserve minerals for steps that are short on gas
@@ -1295,13 +1294,13 @@ class BuildOrder():
                         # self.started.append(build_queue.pop(execution_index))
                 if remaining_resources.minerals < 50 and not is_worker_rush_wall:
                     break
-                LogHelper.add_log(f"skipping {build_step} due to insufficient resources")
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_RESOURCES)
                 continue
 
             if production_readiness != 1.0:
                 # reserve resources if production is almost ready
                 failed_types.append(build_step.get_unit_type_id())
-                LogHelper.add_log(f"skipping {build_step} due to no facility")
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_FACILITY)
                 unit_type = build_step.get_unit_type_id()
                 if unit_type in UnitTypes.ADDONS:
                     facility_type = UnitTypes.ADDON_STRUCTURE_TYPE[unit_type]
@@ -1312,8 +1311,8 @@ class BuildOrder():
 
             # XXX slightly slow
             build_response = await build_step.execute(self.special_locations, detected_enemy_builds, self.floating_building_destinations)
+            LogHelper.log_build(build_step.get_type(), build_attempted=build_response)
             if build_response == BuildResponseCode.SUCCESS:
-                LogHelper.add_log(f"Started building {build_step}")
                 self.started.append(build_queue.pop(execution_index))
                 execution_index -= 1
                 if build_step.interrupted_count > 5:
@@ -1323,7 +1322,6 @@ class BuildOrder():
                 # break
             else:
                 # if build_response != BuildResponseCode.NO_FACILITY:
-                LogHelper.add_log(f"failed to start {build_step}: {build_response}")
                 if not allow_skip:
                     remaining_resources.minerals = 0
                     break

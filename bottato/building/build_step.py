@@ -67,6 +67,15 @@ class BuildStep(GeometryMixin):
     def get_unit_type_id(self) -> UnitTypeId:
         return UnitTypeId.NOTAUNIT
     
+    def get_upgrade_type_id(self) -> UpgradeId:
+        return UpgradeId.NULL
+
+    def get_type(self) -> UnitTypeId | UpgradeId:
+        unit_type = self.get_unit_type_id()
+        if unit_type == UnitTypeId.NOTAUNIT:
+            return self.get_upgrade_type_id()
+        return unit_type
+    
     def get_structure_being_built(self) -> Unit | None:
         return None
     
