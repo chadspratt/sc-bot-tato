@@ -311,6 +311,11 @@ class EnemyIntel(GeometryMixin):
             if self.bot.enemy_units(UnitTypeId.BATTLECRUISER) and self.number_seen(UnitTypeId.STARPORT) == 0:
                 return True
             return self.enemy_main_scouted and self.number_seen(UnitTypeId.BARRACKS) == 0
+        if self.bot.time >= 75:
+            enemy_worker_count = self.enemy.get_total_count_of_type_seen(list(UnitTypes.WORKER_TYPES))
+            if enemy_worker_count <= 15:
+                # missing workers
+                return True
         return self.bot.time > 100 and self.number_seen(UnitTypeId.GATEWAY) == 0
     
     def update_enemy_drop_locations(self):
