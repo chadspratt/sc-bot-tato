@@ -95,13 +95,17 @@ class BotTato(BotAI):
                 elif action_error.result in (ActionErrorCode.CantBuildLocationInvalid.value, ActionErrorCode.CantLandLocationInvalid.value):
                     if action_error.exact_id == AbilityId.MORPH_SUPPLYDEPOT_RAISE:
                         continue
-                    assignment = self.commander.my_workers.assignments_by_worker[unit.tag]
-                    if assignment.target_position:
-                        for structure in self.structures:
-                            if not structure.is_flying and GeometryMixin.grid_distance(structure, assignment.target_position) < 2.0:
-                                break
-                        else:
-                            self.commander.tactics.enemy.mark_position_as_needing_detection(assignment.target_position)
+                    blocked_position = unit.position
+                    if unit.type_id == UnitTypeId.SCV:
+                        assignment = self.commander.my_workers.assignments_by_worker[unit.tag]
+                        if assignment.target_position:
+                            blocked_position = assignment.target_position
+                    for structure in self.structures:
+                        if not structure.is_flying and GeometryMixin.grid_distance(structure, blocked_position) < 2.0:
+                            # blocked own structure
+                            break
+                    else:
+                        self.commander.tactics.enemy.mark_position_as_needing_detection(blocked_position)
             except Exception as e:
                 LogHelper.add_log(f"Error processing action error: {e}")
         # XXX very slow
