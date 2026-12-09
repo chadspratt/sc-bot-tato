@@ -72,6 +72,7 @@ class BuildOrder():
         self.changes_enacted: Set[BuildOrderChange] = set()
         self.only_build_units: bool = False
         self.floating_building_destinations: Dict[int, Point2] = {}
+        self.previous_build_queue_positions: Dict[UnitTypeId, Point2] = {}
 
         if not hasattr(self.bot, "_replay_time_offset") or self.bot._replay_time_offset == 0: # type: ignore
             # skip loading static ord if resuming from a replay
@@ -132,7 +133,7 @@ class BuildOrder():
             # prioritize building at least one of each requested unit type
             military_queue.sort(key=lambda step: isinstance(step, UnitTypeId) and self.bot.units(step).amount > 0)
             self.queue_prereqs(military_queue)
-            self.build_queue.clear()
+            self.clear_build_queue()
             self.add_to_build_queue(priority_military_queue, queue=self.build_queue)
             self.add_to_build_queue(military_queue, queue=self.build_queue)
             self.queue_to_spend_bank_on_idle_production(self.only_build_units)
@@ -166,6 +167,12 @@ class BuildOrder():
         build_order_message += f"\nstatic={'\n'.join([step.friendly_name for step in self.static_queue])}"
         build_order_message += f"\nbuild_queue={'\n'.join([step.friendly_name for step in self.build_queue])}"
         return build_order_message
+
+    def clear_build_queue(self):
+        for step in self.build_queue:
+            if isinstance(step, SCVBuildStep) and step.position is not None:
+                self.previous_build_queue_positions[step.unit_type_id] = step.position
+        self.build_queue.clear()
 
     @timed_async
     async def move_interupted_to_pending(self) -> None:
@@ -508,6 +515,9 @@ class BuildOrder():
             build_step = SCVBuildStep(unit_type, self.bot, self.workers, self.production, self.tactics)
             if existing_structure:
                 build_step.unit_being_built = existing_structure
+            elif build_step.unit_type_id in self.previous_build_queue_positions:
+                build_step.set_position(self.previous_build_queue_positions[build_step.unit_type_id])
+                del self.previous_build_queue_positions[build_step.unit_type_id]
             return build_step
         return StructureBuildStep(unit_type, self.bot, self.workers, self.production, self.tactics)
     
@@ -1288,7 +1298,7 @@ class BuildOrder():
                     is_proxy_barracks = (build_step.is_unit_type(UnitTypeId.BARRACKS)
                             and self.tactics.is_active(Tactic.PROXY_BARRACKS)
                             and self.bot.time < 200)
-                    if is_proxy_barracks or is_worker_rush_wall or (seconds_till_affordable < 5 and production_readiness == 1.0):
+                    if is_proxy_barracks or is_worker_rush_wall or (seconds_till_affordable < 4 and production_readiness == 1.0):
                         await build_step.position_worker(self.special_locations, detected_enemy_builds, self.floating_building_destinations)
                         # # add to started since the worker controller should start it once there are enough resources
                         # self.started.append(build_queue.pop(execution_index))

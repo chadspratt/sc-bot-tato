@@ -575,6 +575,10 @@ class BaseUnitMicro(GeometryMixin):
     buffs_to_ignore: set[BuffId] = {BuffId.NEURALPARASITE, BuffId.TAKENDAMAGE}
     @timed
     def _get_attack_target(self, unit: Unit, nearby_enemies: Units, bonus_distance: float = 0, require_in_range_target: bool = False) -> Unit | None:
+        if unit.tag in self.tactics.unit_targets:
+            nearby_enemies = self.tactics.unit_targets[unit.tag]
+        else:
+            nearby_enemies = nearby_enemies.filter(lambda u: u.tag in self.tactics.uncountered_enemy_tags)
         valid_targets = nearby_enemies.filter(lambda u: UnitTypes.can_attack_target(unit, u) and u.type_id not in UnitTypes.NON_TARGETS and u.buffs.isdisjoint(self.buffs_to_ignore))
         if require_in_range_target:
             bonus_distance = 0

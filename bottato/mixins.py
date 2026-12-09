@@ -3,7 +3,7 @@ import random
 from functools import wraps
 from loguru import logger
 from time import perf_counter
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from cython_extensions import cy_distance_to_squared
 from cython_extensions.geometry import cy_distance_to
@@ -364,6 +364,11 @@ class GeometryMixin:
                 biggest_margin = margin
         return safest_target
 
+    @staticmethod
+    def get_perpendicular_vectors(vector: Point2) -> Tuple[Point2, Point2]:
+        p1 = Point2((-vector.y, vector.x))
+        p2 = Point2((vector.y, -vector.x))
+        return (p1, p2)
 
 class DebugMixin:
     @staticmethod

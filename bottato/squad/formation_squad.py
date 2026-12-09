@@ -43,8 +43,8 @@ class FormationSquad(Squad, GeometryMixin):
         self.last_ungrouped_time: float = -5
         self.executed_positions: Dict[int, Point2] = {}
 
-    def __repr__(self):
-        return f"FormationSquad({self.name},{len(self.units)} units, {len(self.parent_formation.formations)} formations)"
+    # def __repr__(self):
+    #     return f"FormationSquad({self.name},{len(self.units)} units, {len(self.parent_formation.formations)} formations)"
 
     @timed
     def draw_debug_box(self):

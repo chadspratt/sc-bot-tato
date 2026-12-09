@@ -9,6 +9,7 @@ from sc2.unit import Unit
 from sc2.units import Units
 
 from bottato.unit_reference_helper import UnitReferenceHelper
+from bottato.unit_types import UnitTypes
 
 
 class Squad():
@@ -28,7 +29,8 @@ class Squad():
         return
 
     def __repr__(self) -> str:
-        return f"BaseSquad({self.name},{len(self.units)})"
+        unit_counts = UnitTypes.count_units_by_type(self.units)
+        return f"BaseSquad({self.name},{unit_counts})"
 
     def update_references(self):
         self.units = UnitReferenceHelper.get_updated_units(self.units)

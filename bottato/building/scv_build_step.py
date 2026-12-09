@@ -527,7 +527,6 @@ class SCVBuildStep(BuildStep):
         )
         build_away_from_map_center = unit_type_id in UnitTypes.TECH_STRUCTURE_TYPES
         distance_towards_map_center = -10 if build_away_from_map_center else 8
-        map_center = self.bot.game_info.map_center
         max_distance = 20
         retry_count = 0
         while new_build_position is None:
@@ -541,9 +540,15 @@ class SCVBuildStep(BuildStep):
                         occupied_expansions = occupied_expansions[:-1]
                         
                     for expansion_position in occupied_expansions:
+                        toward_position = self.bot.game_info.map_center
+                        if expansion_position == self.bot.start_location:
+                            # build perpendicular to ramp to limit blockage
+                            base_to_ramp_vector = self.bot.main_base_ramp.top_center - self.bot.start_location
+                            perpendicular_positions = [self.bot.start_location + p for p in self.get_perpendicular_vectors(base_to_ramp_vector)]
+                            toward_position = toward_position.closest(perpendicular_positions)
                         new_build_position = await self.bot.find_placement(
                             unit_type_id,
-                            near=expansion_position.towards_with_random_angle(map_center, distance=distance_towards_map_center, max_difference=1.6),
+                            near=expansion_position.towards_with_random_angle(toward_position, distance=distance_towards_map_center, max_difference=1.6),
                             placement_step=2,
                             addon_place=addon_place,
                             max_distance=max_distance,

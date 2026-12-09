@@ -236,6 +236,7 @@ class Military(GeometryMixin, DebugMixin):
                         await offense_squad.move(enemy_squad.units[0].position)
                         LogHelper.add_log(f"attacking {enemy_squad} at {enemy_squad.units[0].position} with {offense_squad}")
                     if self.main_army.units:
+                        self.tactics.set_uncountered_enemy_tags()
                         army_target = self.get_offense_target_position()
                         await self.main_army.move(army_target)
             else:
@@ -353,12 +354,12 @@ class Military(GeometryMixin, DebugMixin):
                     missing_supply += desired_count * UnitTypes.get_supply_cost(unit_type)
                     break
 
-            # go back through the list and fill in any missing units with other desirable types
+        # go back through the list and fill in any missing units with other desirable types
         for desired_count, unit_type in sorted_counters:
             if missing_supply <= 0:
-                break
+                break # squad filled
             if desired_count <= 0:
-                break
+                break # don't want this type
             unit_supply = UnitTypes.get_supply_cost(unit_type)
             while missing_supply > 0:
                 available_units = self.main_army.units.of_type(unit_type).filter(lambda u: u.health_percentage > 0.4)
@@ -368,7 +369,12 @@ class Military(GeometryMixin, DebugMixin):
                 else:
                     break
 
+        if missing_supply <= 0:
+            # flag enemies as fully countered so other units aren't sent after them
+            self.tactics.countered_enemies.extend(enemies)
         if counter_squad.units.amount > 0:
+            for unit in counter_squad.units:
+                self.tactics.unit_targets[unit.tag] = enemies
             return counter_squad
 
     # @timed_async

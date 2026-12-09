@@ -1,10 +1,11 @@
 
-from typing import Dict
+from typing import Dict, Set
 
 from sc2.bot_ai import BotAI
 from sc2.data import Race
 from sc2.ids.unit_typeid import UnitTypeId
 from sc2.unit import Unit
+from sc2.units import Units
 
 from bottato.enemy import Enemy
 from bottato.enums import ArmyMode, BuildType, Tactic
@@ -31,6 +32,9 @@ class Tactics:
             self.last_updates[tactic] = 0
 
         self.proxy_barracks: Unit | None = None
+        self.countered_enemies: Units = Units([], bot_object=bot)
+        self.unit_targets: Dict[int, Units] = {}
+        self.uncountered_enemy_tags: Set[int] = set()
 
     def update_references(self):
         if self.proxy_barracks:
@@ -43,6 +47,14 @@ class Tactics:
             distant_barracks = self.bot.structures((UnitTypeId.BARRACKS, UnitTypeId.BARRACKSFLYING)).further_than(40, self.bot.start_location)
             if distant_barracks:
                 self.proxy_barracks = distant_barracks[0]
+
+        self.countered_enemies.clear()
+        self.unit_targets.clear()
+        self.uncountered_enemy_tags.clear()
+
+    def set_uncountered_enemy_tags(self):
+        countered_tags = self.countered_enemies.tags
+        self.uncountered_enemy_tags = self.bot.all_enemy_units.tags - countered_tags
 
     def set_active(self, tactic: Tactic, value: bool):
         if value and not self.last_values[tactic]:
