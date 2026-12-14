@@ -589,7 +589,7 @@ class BaseUnitMicro(GeometryMixin):
                 )
         # don't chase stalkers with marines without stimpack
         if unit.type_id == UnitTypeId.MARINE and self.tactics.intel.enemy_race == Race.Protoss and UpgradeId.STIMPACK not in self.bot.state.upgrades:
-            valid_targets = valid_targets.filter(lambda u: u.type_id != UnitTypeId.STALKER or self.bot.structures.closest_distance_to(u) < 10)
+            valid_targets = valid_targets.filter(lambda u: u.type_id != UnitTypeId.STALKER or self.member_is_closer_than(u, self.bot.structures, 10))
         if not valid_targets:
             return None
 

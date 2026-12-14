@@ -94,9 +94,9 @@ class CounterUnits():
             UnitTypeId.VIKINGFIGHTER: 0.5
         },
         UnitTypeId.ZEALOT: { # 2
-            UnitTypeId.SIEGETANK: 0.3, # 1
+            UnitTypeId.HELLION: 0.3,
             UnitTypeId.MARINE: 1,
-            UnitTypeId.WIDOWMINE: 0.1
+            UnitTypeId.WIDOWMINE: 0.15
         },
         # Terran units
         UnitTypeId.BANSHEE: { # 3

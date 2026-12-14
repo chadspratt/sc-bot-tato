@@ -381,6 +381,10 @@ class BuildOrder():
             if enemy_build_type == BuildType.BATTLECRUISER_RUSH:
                 self.remove_step_from_queue(UnitTypeId.SIEGETANK, self.static_queue, remove_all=True)
                 self.add_to_build_queue([UnitTypeId.STARPORT, UnitTypeId.STARPORTREACTOR], queue=self.static_queue, remove_duplicates=False)
+                for step in self.started:
+                    if step.get_unit_type_id() == UnitTypeId.BANSHEE:
+                        step.cancel_construction()
+                self.remove_step_from_queue(UnitTypeId.BANSHEE, self.started)
         elif change == BuildOrderChange.BANSHEE_HARASS:
             self.move_between_queues(UnitTypeId.FACTORYTECHLAB, self.static_queue, self.priority_queue)
             self.move_between_queues(UnitTypeId.STARPORT, self.static_queue, self.priority_queue)

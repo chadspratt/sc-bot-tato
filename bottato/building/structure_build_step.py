@@ -225,7 +225,11 @@ class StructureBuildStep(BuildStep):
     def cancel_construction(self):
         logger.debug(f"canceling build of {self.unit_being_built}")
         if self.unit_being_built:
+            # abort facility upgrade or addon construction
             self.unit_being_built(AbilityId.CANCEL_BUILDINPROGRESS)
+        if self.is_in_progress and self.unit_in_charge is not None:
+            self.unit_in_charge(AbilityId.CANCEL_LAST)
+            self.production.remove_type_from_facilty_queue(self.unit_in_charge, self.unit_type_id)
         self.last_cancel_time = self.bot.time
         self.unit_being_built = None
         self.unit_in_charge = None
