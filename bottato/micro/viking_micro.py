@@ -237,9 +237,9 @@ class VikingMicro(BaseUnitMicro, GeometryMixin):
         attack_range_buffer = 0 if can_attack or unit.health_percentage <= self.harass_retreat_health else 5
 
         enemy_candidates = self.tactics.enemy.get_candidates(include_structures=False, include_out_of_view=False).sorted(lambda u: u.health + u.shield)
-        nearby_enemies = self.tactics.enemy.in_attack_range(unit, enemy_candidates, attack_range_buffer, first_only=True)
+        nearby_enemies = self.tactics.enemy.in_attack_range(unit, enemy_candidates, attack_range_buffer)
         if not nearby_enemies and attack_range_buffer == 0:
-            nearby_enemies = self.tactics.enemy.in_attack_range(unit, enemy_candidates, 5, first_only=True)
+            nearby_enemies = self.tactics.enemy.in_attack_range(unit, enemy_candidates, 5)
 
         # exclude enemies that are too close to anti-air structures
         anti_air_structures = self.bot.enemy_structures.filter(

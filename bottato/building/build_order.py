@@ -337,6 +337,7 @@ class BuildOrder():
             self.move_between_queues(UnitTypeId.SUPPLYDEPOT, self.static_queue, self.priority_queue)
             if self.bot.structures(UnitTypeId.FACTORY).amount == 0 and self.get_in_progress_count(UnitTypeId.FACTORY) == 0:
                 self.move_between_queues(UnitTypeId.FACTORY, self.static_queue, self.priority_queue)
+            self.move_between_queues(UnitTypeId.REFINERY, self.static_queue, self.priority_queue)
             if not self.move_between_queues(UnitTypeId.FACTORYTECHLAB, self.static_queue, self.priority_queue):
                 self.add_to_build_queue([UnitTypeId.FACTORYTECHLAB], queue=self.priority_queue)
             if not self.move_between_queues(UnitTypeId.SIEGETANK, self.static_queue, self.priority_queue):
