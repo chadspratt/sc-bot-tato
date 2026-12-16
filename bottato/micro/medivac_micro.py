@@ -39,7 +39,7 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
         
     async def _use_ability(self, unit: Unit, target: Point2, force_move: bool = False) -> UnitMicroType:
         is_harassing = unit.tag in BaseUnitMicro.harass_tags
-        if unit.cargo_used == 0:
+        if unit.cargo_used == 0 and unit.tag in self.unloading:
             self.unloading.remove(unit.tag)
         if not is_harassing and unit.cargo_used > 0 and unit.distance_to_squared(target) < 225 and self.closest_distance_squared(unit, self.bot.enemy_units) > 25:
             unit(AbilityId.UNLOADALLAT, unit)
