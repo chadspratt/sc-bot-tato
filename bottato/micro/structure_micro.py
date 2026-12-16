@@ -141,9 +141,9 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
             if cc.is_flying:
                 destination = self.building_destinations.get(cc.tag, None)
                 if destination:
-                    all_townhalls = self.bot.townhalls + self.bot.enemy_structures
+                    all_townhalls = (self.bot.townhalls + self.bot.enemy_structures).filter(lambda u: u.tag != cc.tag)
                     building_at_destination = Units(cy_closer_than(all_townhalls, 5, destination), bot_object=self.bot)
-                    if building_at_destination and cc.tag not in building_at_destination.tags:
+                    if building_at_destination.amount > 0:
                         # spot was taken, find a new one
                         destination = None
                 if destination is None:

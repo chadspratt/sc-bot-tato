@@ -24,6 +24,7 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
     health_threshold_for_healing = 0.75
 
     stopped_for_healing: set[int] = set()
+    unloading: set[int] = set()
     injured_bio: Units
     injured_bio_last_update: int = -1
     last_afterburner_time: dict[int, float] = {}
@@ -38,8 +39,11 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
         
     async def _use_ability(self, unit: Unit, target: Point2, force_move: bool = False) -> UnitMicroType:
         is_harassing = unit.tag in BaseUnitMicro.harass_tags
+        if unit.cargo_used == 0:
+            self.unloading.remove(unit.tag)
         if not is_harassing and unit.cargo_used > 0 and unit.distance_to_squared(target) < 225 and self.closest_distance_squared(unit, self.bot.enemy_units) > 25:
             unit(AbilityId.UNLOADALLAT, unit)
+            self.unloading.add(unit.tag)
             return UnitMicroType.USE_ABILITY
 
         threats = self.tactics.enemy.threats_to_friendly_unit(unit, 4)
@@ -53,6 +57,7 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
             if threats:
                 if not self.use_booster(unit) and unit.cargo_used > 0 and unit.health_percentage < 0.3:
                     unit(AbilityId.UNLOADALLAT, unit)
+                    self.unloading.add(unit.tag)
                 return UnitMicroType.NONE
             elif force_move:
                 return UnitMicroType.NONE
@@ -112,7 +117,12 @@ class MedivacMicro(BaseUnitMicro, GeometryMixin):
             nearest_injured_distance = nearest_injured.distance_to_squared(unit)
             if nearest_injured_distance <= self.heal_range_sq:
                 # prioritize closest otherwise it defaults to lowest which delays units rejoining battle
-                unit(AbilityId.MEDIVACHEAL_HEAL, nearest_injured)
+                if unit.cargo_used > 0 and unit.tag not in self.unloading:
+                    # don't keep units loaded if healing instead of moving to destination
+                    unit(AbilityId.UNLOADALLAT, unit)
+                    self.unloading.add(unit.tag)
+                else:
+                    unit(AbilityId.MEDIVACHEAL_HEAL, nearest_injured)
                 # unit.stop()
                 self.stopped_for_healing.add(unit.tag)
             elif nearest_injured_distance < 400:

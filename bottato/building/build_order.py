@@ -680,6 +680,8 @@ class BuildOrder():
     def queue_command_center(self, intel: EnemyIntel, detected_enemy_builds) -> None:
         if self.bot.time < 100:
             return
+        if self.bot.townhalls.flying.amount > 1:
+            return 
         if self.bot.townhalls.amount == 2:
             if self.bot.townhalls.flying:
                 # don't queue another expansion if current one is still in air

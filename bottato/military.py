@@ -284,14 +284,6 @@ class Military(GeometryMixin, DebugMixin):
                 self.squads.remove(squad)
 
         army_count = self.main_army.units.amount
-        if (army_count < 5 or self.bot.townhalls.amount < 2) and not self.tactics.is_active(Tactic.PROXY_BARRACKS):
-            ramp_barracks = self.bot.structures(UnitTypeId.BARRACKS).filter(lambda b: cy_distance_to_squared(b.position, self.bot.main_base_ramp.top_center) < 25)
-            if ramp_barracks:
-                LogHelper.add_log(f"squad {self.main_army.name} staging behind ramp barracks")
-                behind_barracks_position = cy_towards(ramp_barracks.first.position, self.bot.main_base_ramp.top_center, -1)
-                await self.main_army.move(Point2(behind_barracks_position), force_move=army_count < 5)
-                return countered_enemy_squads, enemy_squads
-
         stay_in_base = self.bot.time < 300 and self.bot.units((UnitTypeId.SIEGETANK, UnitTypeId.SIEGETANKSIEGED)).amount == 0
 
         defense_squad_count = 0
@@ -306,7 +298,7 @@ class Military(GeometryMixin, DebugMixin):
                 break
 
             enemies = enemy_squad.units
-            if stay_in_base:
+            if stay_in_base and enemies.amount > army_count:
                 # until we get a tank, don't engage ground enemies outside the main until they reach the ramp
                 main_base_height = self.bot.get_terrain_height(self.bot.start_location)
                 enemies = enemies.filter(lambda e: e.is_flying or abs(self.bot.get_terrain_height(e) - main_base_height) < 1 and cy_distance_to_squared(e.position, self.bot.main_base_ramp.top_center) < 9)
