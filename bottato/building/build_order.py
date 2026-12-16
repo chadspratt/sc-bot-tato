@@ -811,6 +811,24 @@ class BuildOrder():
         extra_production: List[UnitTypeId] = self.production.additional_needed_production(production_items)
         # only add if not already in progress
         extra_production = self.remove_in_progress_from_list(extra_production) # type: ignore
+        cc_count = self.bot.townhalls.amount
+        if cc_count < 4 and self.bot.time < 600:
+            # limit to two facilities per cc
+            max_facilities_per_type = cc_count * 2 -1
+            culled_list = []
+            for facility_type in [UnitTypeId.BARRACKS, UnitTypeId.FACTORY, UnitTypeId.STARPORT]:
+                existing_count = self.bot.structures(facility_type).amount
+                queued_count = self.get_queued_count(facility_type, self.static_queue)
+                remaining_count = max_facilities_per_type - existing_count - queued_count
+                for extra_facility in extra_production:
+                    if extra_facility == facility_type:
+                        if remaining_count <= 0:
+                            continue
+                        remaining_count -= 1
+                    culled_list.append(extra_facility)
+                extra_production = culled_list
+                culled_list = []
+
         if extra_production:
             self.add_to_build_queue(extra_production, position=0, queue=self.static_queue) # type: ignore
 
