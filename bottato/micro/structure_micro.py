@@ -90,13 +90,15 @@ class StructureMicro(BaseUnitMicro, GeometryMixin):
             for enemy_unit in self.bot.enemy_units:
                 if enemy_unit.is_flying:
                     continue
-                if self.distance(enemy_unit, depot) < distance_threshold - 2:
-                    depot(AbilityId.MORPH_SUPPLYDEPOT_RAISE)
+                enemy_distance = self.distance(enemy_unit, depot)
+                if enemy_distance < distance_threshold + 1:
                     # fake effect to tell units to get off the depot
                     BaseUnitMicro.custom_effects_to_avoid.append(CustomEffect(CustomEffectType.BUILDING_FOOTPRINT,
                                                                             CustomEffectTargetArea.GROUND,
                                                                             depot.position, depot.radius,
                                                                             self.bot.time, 1))
+                if enemy_distance < distance_threshold - 2:
+                    depot(AbilityId.MORPH_SUPPLYDEPOT_RAISE)
                     break
 
         # Lower depots when no enemies are nearby

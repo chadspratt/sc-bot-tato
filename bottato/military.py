@@ -464,7 +464,7 @@ class Military(GeometryMixin, DebugMixin):
             if enemy_distance_to_bunker < bunker_range:
                 enemy_is_in_range = True
 
-        if not (keep_occupied or enemy_is_almost_in_range):
+        if not (keep_occupied or enemy_is_in_range):
             # no enemies nearby but maybe was recently attacked
             do_empty = is_occupied_by_healthy_unit
             if not do_empty:

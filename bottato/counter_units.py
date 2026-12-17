@@ -12,8 +12,7 @@ class CounterUnits():
     counters: dict[UnitTypeId, dict[UnitTypeId, float]] = {
         # Protoss units
         UnitTypeId.ADEPT: { # 2
-            UnitTypeId.MARAUDER: 0.5,
-            UnitTypeId.SIEGETANK: 0.1
+            UnitTypeId.HELLION: 0.5
         },
         UnitTypeId.ADEPTPHASESHIFT: { # 2
             UnitTypeId.MARINE: 2

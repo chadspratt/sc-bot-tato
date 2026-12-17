@@ -602,6 +602,8 @@ class BuildOrder():
     def queue_supply(self) -> None:
         if self.bot.supply_cap >= 200:
             return
+        if self.bot.townhalls.amount == 1 and self.bot.supply_left > 0:
+            return
         depot_build_time: int = 21
         # higher additional time means queuing will be more aggressive
         queue_if_no_supply_before_time: float = self.bot.time + depot_build_time + 20
@@ -1283,19 +1285,19 @@ class BuildOrder():
             if production_readiness < 0.8:
                 if is_facility_build or is_upgrade_build:
                     # don't reserve resources if production not close to ready
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_FACILITY)
                     if not allow_skip:
                         remaining_resources.minerals = 0
                         break
-                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_FACILITY)
                     continue
                 else:
                     # scv build step
+                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_TECH)
                     if not allow_skip:
                         remaining_resources.minerals = 0
                         break
                     # skip if missing tech
                     failed_types.append(build_step.get_unit_type_id())
-                    LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_TECH)
                     continue
 
             seconds_till_affordable = 0.0
@@ -1327,9 +1329,9 @@ class BuildOrder():
                         await build_step.position_worker(self.special_locations, detected_enemy_builds, self.floating_building_destinations)
                         # # add to started since the worker controller should start it once there are enough resources
                         # self.started.append(build_queue.pop(execution_index))
+                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_RESOURCES)
                 if remaining_resources.minerals < 50 and not is_worker_rush_wall:
                     break
-                LogHelper.log_build(build_step.get_type(), build_skipped=BuildResponseCode.NO_RESOURCES)
                 continue
 
             if production_readiness != 1.0:

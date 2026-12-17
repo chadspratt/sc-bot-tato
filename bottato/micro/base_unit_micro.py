@@ -829,8 +829,13 @@ class BaseUnitMicro(GeometryMixin):
         if ultimate_destination is None:
             bunkers = self.bot.structures.of_type(UnitTypeId.BUNKER)
             if bunkers:
-                away_from_position = Point2(cy_center(threats)) if threats else self.bot.game_info.map_center
-                ultimate_destination = Point2(cy_towards(cy_closest_to(unit.position, bunkers).position, away_from_position, -4))
+                closest_bunker = cy_closest_to(unit.position, bunkers)
+                unit_can_enter = closest_bunker.cargo_left > 0 and unit.type_id in (UnitTypeId.MARINE, UnitTypeId.MARAUDER, UnitTypeId.GHOST)
+                if unit_can_enter:
+                    ultimate_destination = closest_bunker
+                else:
+                    away_from_position = Point2(cy_center(threats)) if threats else self.bot.game_info.map_center
+                    ultimate_destination = Point2(cy_towards(closest_bunker.position, away_from_position, -4))
         
         if ultimate_destination is None:
             ultimate_destination = self.bot.game_info.player_start_location
